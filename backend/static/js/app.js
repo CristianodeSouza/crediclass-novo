@@ -748,6 +748,41 @@ function resolveStudyTemplateIdentity(items) {
   return null;
 }
 
+const STUDY_FIELD_REGISTRY = [
+  ["quadro_resumo.carta_credito", "Carta de Crédito", "selectedCompositionScenarioMetrics().contractedCredit", "Σ crédito contratado por cota", "R$", "consolidado", "selectedCompositionScenarioMetrics"],
+  ["quadro_resumo.credito_liquido", "Crédito líquido", "selectedCompositionScenarioMetrics().credit", "Σ crédito líquido por cota", "R$", "consolidado", "selectedCompositionScenarioMetrics"],
+  ["quadro_resumo.lance_embutido", "Lance embutido", "scenario.lance_embutido", "Σ lance embutido por cota", "R$", "cenário", "selectedCompositionScenarioMetrics"],
+  ["quadro_resumo.lance_manual", "Lance manual", "manualBidValuesFor(item, scenarioId)", "Σ lances informados por cota", "R$", "cenário", "manualBidValuesFor"],
+  ["quadro_resumo.lance_total", "Lance total", "ownBid + embedded", "lance manual + lance embutido", "R$", "cenário", "selectedCompositionScenarioMetrics"],
+  ["quadro_resumo.parcela_inicial", "Parcela inicial", "scenario.parcela_inicial", "Σ parcela inicial por cota", "R$", "cenário", "selectedCompositionScenarioMetrics"],
+  ["quadro_resumo.prazo", "Prazo", "financialStudyRemainingTerm(item, scenario)", "média/intervalo dos prazos selecionados", "meses", "grupo/cota", "financialStudyRemainingTerm"],
+  ["quadro_resumo.taxa_adm_ano", "Taxa ADM ao ano", "financialStudyAnnualRate(item)", "taxa ADM total × 12 ÷ prazo quando estimada", "% a.a.", "grupo/consolidado", "financialStudyAnnualRate"],
+  ["quadro_resumo.fundo_reserva_ano", "Fundo de reserva ao ano", "financialStudyReserveAnnualRate(item)", "fundo de reserva total × 12 ÷ prazo quando estimado", "% a.a.", "grupo/consolidado", "financialStudyReserveAnnualRate"],
+  ["quadro_resumo.taxa_adm_valor", "Taxa administrativa em valor", "chargeTotal(entries, 'taxa_adm')", "Σ crédito contratado × taxa ADM", "R$", "consolidado", "chargeTotal"],
+];
+
+function buildFinancialStudyAuditValues(items) {
+  const values = {};
+  const scenarios = ["without_embedded", "with_embedded"];
+  const metrics = Object.fromEntries(scenarios.map((id) => [id, selectedCompositionScenarioMetrics(items, id)]));
+  const allEntries = scenarios.flatMap((id) => metrics[id]?.entries || []);
+  const total = (field) => allEntries.reduce((sum, entry) => sum + Number(entry[field] || 0), 0);
+  const record = (key, value, inputs, formula, source, display, scope) => { values[key] = { value, inputs, formula, source, display, unit: STUDY_FIELD_REGISTRY.find(([entryKey]) => entryKey === key)?.[4] || "", scope, registry_version: "1.0" }; };
+  record("quadro_resumo.carta_credito", total("contractedCredit"), { contracts: allEntries.map((entry) => entry.grossCreditPerQuota) }, "Σ créditos contratados por cota", "Motor 360: scenario.credito_contratado", formatMoney(total("contractedCredit")), "consolidado");
+  record("quadro_resumo.credito_liquido", total("credit"), { contracts: allEntries.map((entry) => entry.perQuotaCredit) }, "Σ créditos líquidos por cota", "Motor 360: credito_liquido_projetado", formatMoney(total("credit")), "consolidado");
+  record("quadro_resumo.lance_embutido", total("embedded"), { scenarios: allEntries.map((entry) => entry.embedded) }, "Σ lance embutido por cota", "Motor 360: scenario.lance_embutido", formatMoney(total("embedded")), "cenários");
+  record("quadro_resumo.lance_manual", total("ownBid"), { bids: allEntries.flatMap((entry) => entry.manualBids || []) }, "Σ lances manuais informados por cota", "Operador: manualBidValuesFor", formatMoney(total("ownBid")), "cenários/cotas");
+  record("quadro_resumo.lance_total", total("totalBid"), { manual: total("ownBid"), embedded: total("embedded") }, "lance manual + lance embutido", "Calculado: ownBid + embedded", formatMoney(total("totalBid")), "cenários");
+  record("quadro_resumo.parcela_inicial", total("installment"), { installments: allEntries.map((entry) => entry.installment) }, "Σ parcelas iniciais por cota", "Motor 360: scenario.parcela_inicial", formatMoney(total("installment")), "cenários/cotas");
+  const terms = allEntries.map((entry) => financialStudyRemainingTerm(entry.item, entry.scenario)).filter(Boolean);
+  record("quadro_resumo.prazo", terms.length ? terms.reduce((sum, value) => sum + value, 0) / terms.length : null, { terms }, "média dos prazos selecionados", "Motor 360: prazo_restante/prazo_remanescente", terms.length ? `${(terms.reduce((sum, value) => sum + value, 0) / terms.length).toFixed(0)} meses` : "Não informado", "cotas");
+  const annualRates = allEntries.map((entry) => financialStudyAnnualRate(entry.item).value).filter((value) => value != null);
+  record("quadro_resumo.taxa_adm_ano", annualRates.length ? annualRates.reduce((sum, value) => sum + value, 0) / annualRates.length : null, { rates: annualRates }, "média das taxas anuais; fallback taxa total × 12 ÷ prazo", "financialStudyAnnualRate", annualRates.length ? formatPercent(annualRates.reduce((sum, value) => sum + value, 0) / annualRates.length) : "Não informado", "grupos");
+  const reserveRates = allEntries.map((entry) => financialStudyReserveAnnualRate(entry.item)).filter((value) => value != null);
+  record("quadro_resumo.fundo_reserva_ano", reserveRates.length ? reserveRates.reduce((sum, value) => sum + value, 0) / reserveRates.length : null, { rates: reserveRates }, "média do fundo total × 12 ÷ prazo", "financialStudyReserveAnnualRate", reserveRates.length ? formatPercent(reserveRates.reduce((sum, value) => sum + value, 0) / reserveRates.length) : "Não informado", "grupos");
+  return values;
+}
+
 function financialStudyApprovalSnapshot(items, investmentSimulation = null) {
   const client = motor360ClientProfile();
   const profile = collectClientProfile?.() || {};
@@ -767,6 +802,7 @@ function financialStudyApprovalSnapshot(items, investmentSimulation = null) {
     lineage: financialStudyRevisionState.sourceStudyId ? { source_study_id: financialStudyRevisionState.sourceStudyId, revision_number: 1, created_from_history: true, draft_id: financialStudyRevisionState.draftId, refreshed_at: financialStudyRevisionState.refreshedAt } : null,
     study_contract_rule: "Cada cota selecionada representa um contrato independente; cotas com e sem embutido podem ser consolidadas quando selecionadas.",
     ...template,
+    audit_values: buildFinancialStudyAuditValues(items),
     study_steps: [
       "introducao", "simulacao_investimento", "melhores_consorcios", "quadro_resumo",
       "especialistas", "beneficios", "contratacao", "estrategias_contemplacao",
@@ -8269,7 +8305,7 @@ async function loadLatestItauStudyAudit() {
   if (!target || studyTemplateLatestStudyLoaded) return;
   studyTemplateLatestStudyLoaded = true;
   try {
-    const response = await apiGet("/financial-studies/latest?administrator=itau&asset_type=imovel&status=Aprovado");
+    const response = await apiGet("/financial-studies/latest?template_id=financial-study-itau-imovel-v1&status=Aprovado");
     const study = response.study;
     if (!study) {
       target.innerHTML = '<p class="study-template-empty">Nenhum estudo aprovado exclusivamente para Itaú Imóveis foi encontrado no histórico consultado.</p>';
@@ -8277,6 +8313,7 @@ async function loadLatestItauStudyAudit() {
     }
     const snapshot = study.snapshot || {};
     const groups = snapshot.groups || [];
+    const auditValues = snapshot.audit_values || {};
     const contracts = groups.flatMap((group) => (group.contracts || []).map((contract) => ({ ...contract, administrator: group.administrator, sourceRow: group.source_row, taxAnnual: group.taxa_adm_ano_displayed ?? group.taxa_adm_ano, taxAnnualSource: group.taxa_adm_ano_source, taxTotal: group.taxa_adm, reserveTotal: group.fundo_reserva, reserveAnnual: group.fundo_reserva_ano, term: group.remaining_term })));
     const money = (value) => value == null || value === "" || !Number.isFinite(Number(value)) ? "Não informado" : formatMoney(Number(value));
     const pct = (value) => value == null || value === "" || !Number.isFinite(Number(value)) ? "Não informado" : formatPercent(Number(value));
@@ -8301,7 +8338,9 @@ async function loadLatestItauStudyAudit() {
       ["Fundo de reserva total · média ponderada", pct(weighted("reserveTotal"))],
     ];
     const contractRows = contracts.map((contract) => `<tr><th>${escapeHtml(`${contract.group || "Grupo -"} · ${contract.scenario === "with_embedded" ? "Com embutido" : "Sem embutido"} · Cota ${contract.contract_index || "-"}`)}</th><td>${money(contract.contracted_credit)}</td><td>${money(contract.liquid_credit)}</td><td>${money(contract.embedded_bid)}</td><td>${money(contract.own_bid)}</td><td>${money(contract.total_bid)}</td><td>${money(contract.initial_installment)}</td><td>${money(contract.post_contemplation_installment)}</td></tr>`).join("");
-    target.innerHTML = `<div class="details-grid study-template-latest-summary">${values.map(([label, value]) => detailField(label, value)).join("")}</div><h4 class="study-template-example-heading">Contratos e composição real do estudo</h4><div class="table-responsive"><table class="table study-template-example-table"><thead><tr><th>Contrato</th><th>Carta contratada</th><th>Crédito líquido</th><th>Embutido</th><th>Manual</th><th>Total</th><th>Parcela inicial</th><th>Parcela pós-contemplação</th></tr></thead><tbody>${contractRows || '<tr><td colspan="8">Nenhum contrato detalhado no snapshot.</td></tr>'}</tbody></table></div><p class="study-template-example-note">Este bloco é uma amostra real do último estudo aprovado localizado no Histórico. Ele não recalcula os valores; apenas exibe o snapshot persistido na aprovação.</p>`;
+    const auditRows = STUDY_FIELD_REGISTRY.map(([key, label, origin, formula, unit, scope, fn]) => { const audit = auditValues[key]; if (!audit) return `<tr><th>${escapeHtml(label)}</th><td colspan="6">Não registrado neste snapshot (estudo anterior à auditoria detalhada).</td></tr>`; const inputs = Object.entries(audit.inputs || {}).map(([name, value]) => `${name}: ${Array.isArray(value) ? value.join(" + ") : value}`).join("; "); return `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(audit.display || "Não informado")}</td><td><code>${escapeHtml(audit.source || origin)}</code></td><td>${escapeHtml(`${audit.formula || formula}${inputs ? ` · Dados: ${inputs}` : ""}`)}</td><td><code>${escapeHtml(fn)}</code></td><td>${escapeHtml(`${unit} · ${scope}`)}</td><td>${audit.source?.includes("estimado") ? "ESTIMADO" : "EXTRAÍDO/CALCULADO"}</td></tr>`; }).join("");
+    const auditTable = `<h4 class="study-template-example-heading">Auditoria dos valores reais do último estudo</h4><p class="study-template-example-note">Os valores abaixo vêm do snapshot imutável da aprovação. A demonstração usa os operandos reais salvos; valores estimados são identificados.</p><div class="table-responsive"><table class="table study-template-variable-table"><thead><tr><th>Valor no estudo</th><th>Resultado real</th><th>Origem</th><th>Dados e cálculo</th><th>Função</th><th>Unidade / escopo</th><th>Status</th></tr></thead><tbody>${auditRows}</tbody></table></div>`;
+    target.innerHTML = `<div class="details-grid study-template-latest-summary">${values.map(([label, value]) => detailField(label, value)).join("")}</div>${auditTable}<h4 class="study-template-example-heading">Contratos e composição real do estudo</h4><div class="table-responsive"><table class="table study-template-example-table"><thead><tr><th>Contrato</th><th>Carta contratada</th><th>Crédito líquido</th><th>Embutido</th><th>Manual</th><th>Total</th><th>Parcela inicial</th><th>Parcela pós-contemplação</th></tr></thead><tbody>${contractRows || '<tr><td colspan="8">Nenhum contrato detalhado no snapshot.</td></tr>'}</tbody></table></div><p class="study-template-example-note">Este bloco é uma amostra real do último estudo aprovado localizado no Histórico. Ele não recalcula os valores; apenas exibe o snapshot persistido na aprovação.</p>`;
   } catch (error) {
     target.innerHTML = `<p class="study-template-empty">Não foi possível carregar o último estudo Itaú Imóveis: ${escapeHtml(error.message || "erro desconhecido")}.</p>`;
   }
