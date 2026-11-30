@@ -22,3 +22,16 @@ def test_reserve_and_term_fallbacks_are_documented_in_code():
     assert 'function financialStudyReserveAnnualRate(item)' in APP_JS
     assert 'function financialStudyRemainingTerm(item' in APP_JS
     assert 'fundo_reserva_ano_source' in APP_JS
+
+
+def test_rendered_audit_keys_cover_core_summary_and_quota_values():
+    for key in (
+        'quadro_resumo.carta_credito',
+        'quadro_resumo.taxa_adm_ano',
+        'quadro_resumo.fundo_reserva_ano',
+        'quadro_resumo.cota.parcela_pos',
+        'quadro_resumo.cota.saldo_devedor',
+    ):
+        assert key in APP_JS
+    assert 'captureRenderedFinancialStudyAudit(target, items)' in APP_JS
+    assert 'audit_values: financialStudyAuditRuntime' in APP_JS

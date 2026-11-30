@@ -31,3 +31,21 @@ Este inventário identifica os principais valores variáveis exibidos em verde n
 | 12 | considerações, ressalvas e responsabilidade | etapa | texto institucional e regras | extraído |
 
 Os campos da etapa 4 e dos contratos são a primeira entrega persistida em `audit_values`. A expansão para todas as demais chaves deve seguir este inventário, sem alterar as fórmulas existentes.
+
+## Chaves técnicas já implementadas
+
+- `quadro_resumo.carta_credito`
+- `quadro_resumo.credito_liquido`
+- `quadro_resumo.lance_embutido`
+- `quadro_resumo.lance_manual`
+- `quadro_resumo.lance_total`
+- `quadro_resumo.parcela_inicial`
+- `quadro_resumo.prazo`
+- `quadro_resumo.taxa_adm_ano`
+- `quadro_resumo.taxa_adm_total`
+- `quadro_resumo.fundo_reserva_ano`
+- `quadro_resumo.fundo_reserva_total`
+- `quadro_resumo.taxa_adm_valor`
+- `quadro_resumo.cota.parcela_pos`
+- `quadro_resumo.cota.saldo_devedor`
+- `quadro_resumo.sorteio.prazo`
