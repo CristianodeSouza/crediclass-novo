@@ -392,3 +392,14 @@ Toda alteração futura deve:
 5. validar um estudo real;
 6. registrar commit;
 7. verificar o ambiente publicado.
+
+## Método obrigatório de desenvolvimento e publicação
+
+Cada correção deve seguir quatro barreiras:
+
+1. **Contrato:** atualizar a origem do dado, o snapshot e a descrição auditável; rejeitar aprovação quando administradora ou tipo de bem não puderem ser identificados sem ambiguidade.
+2. **Validação local:** executar `node --check backend/static/js/app.js`, `git diff --check` e a suíte Python. Os testes devem cobrir filtro do último estudo, separação imóvel/automóvel, administradora exclusiva, fallback de fundo de reserva, prazo e cálculo individual por cota.
+3. **Smoke test publicado:** após o push, verificar healthcheck, login, `/api/configuracoes` com operador, `/api/financial-studies/latest?administrator=itau&asset_type=imovel&status=Aprovado`, aba Templates, estados de carregamento/vazio/erro e console do navegador.
+4. **Pós-produção:** somente considerar aprovado após conferir o commit exibido, um estudo real e a ausência de 502/5xx. Em falha, interromper expansão de templates e registrar causa, evidência e correção.
+
+Nenhum deploy deve ser anunciado como concluído se a suíte local ou o smoke test pós-publicação não tiverem sido executados com sucesso.

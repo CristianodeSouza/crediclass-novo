@@ -693,10 +693,14 @@ function updateFinancialStudyActionState() {
   const pendingReview = selectedMotor360Items().some((item) => motor360QuotaReview.has(motor360GroupKey(item)));
   const missingCurrentMotor = !investorState.result?.audit_id;
   const invalidManualBids = investorState.invalidManualBids.size > 0;
-  button.disabled = !activeItems.length || missingScenarios || pendingReview || missingCurrentMotor || invalidManualBids;
+  const unsupportedTemplate = activeItems.length > 0 && !resolveStudyTemplateIdentity(activeItems);
+  button.disabled = !activeItems.length || missingScenarios || pendingReview || missingCurrentMotor || invalidManualBids || unsupportedTemplate;
   const approvalNotice = document.getElementById("financialStudyApprovalNotice");
   if (approvalNotice) {
-    if (invalidManualBids) {
+    if (unsupportedTemplate) {
+      approvalNotice.innerHTML = "<strong>Template não disponível para esta seleção.</strong><span>O fluxo publicado neste momento aceita somente grupos exclusivamente Itaú Imóveis. O tipo de bem deve estar preenchido nos grupos selecionados.</span>";
+      approvalNotice.hidden = false;
+    } else if (invalidManualBids) {
       const details = [...investorState.invalidManualBids.values()].map((entry) => {
         const scenarioLabel = entry.scenarioId === "with_embedded" ? "com embutido" : "sem embutido";
         return `Grupo ${entry.groupId.split("|").pop() || entry.groupId}, ${scenarioLabel}, cota ${entry.index + 1}: ${formatMoney(entry.value)} (máximo ${formatMoney(Math.max(0, entry.limit))})`;
@@ -731,12 +735,24 @@ function updateFinancialStudyActionState() {
     : !activeItems.length
     ? "Selecione grupos no Motor 360 antes de aprovar."
     : invalidManualBids ? "Corrija os lances manuais destacados no Motor 360 antes de aprovar."
+    : unsupportedTemplate ? "Selecione exclusivamente grupos Itaú de imóveis com tipo de bem identificado."
     : missingScenarios ? `${missingCredits ? "Escolha o crédito de cada cenário e depois informe as cotas. " : "Informe ao menos uma cota. "}Grupos pendentes: ${missingLabels.join(", ")}.` : "Salvar uma cópia imutável no Histórico de Estudos.";
+}
+
+function resolveStudyTemplateIdentity(items) {
+  const administrators = [...new Set((items || []).map((item) => normalizeFinancialStudyAdministrator(item.administradora)).filter(Boolean))];
+  const assetTypes = [...new Set((items || []).map((item) => String(item.tipo_bem || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()).filter(Boolean))];
+  if (administrators.length === 1 && administrators[0] === "itau" && assetTypes.length === 1 && assetTypes[0].includes("imovel")) {
+    return { template_id: "financial-study-itau-imovel-v1", template_version: "1.0", policy_id: "itau-imovel-v1", policy_version: "1.0", asset_type: assetTypes[0] };
+  }
+  return null;
 }
 
 function financialStudyApprovalSnapshot(items, investmentSimulation = null) {
   const client = motor360ClientProfile();
   const profile = collectClientProfile?.() || {};
+  const template = resolveStudyTemplateIdentity(items);
+  if (!template) throw new Error("O estudo atual não corresponde a um template cadastrado. Para este fluxo, selecione exclusivamente grupos Itaú de imóveis.");
   return {
     motor360_audit_id: investorState.result?.audit_id || null,
     // The server-side audit cache is process-local. Carry the exact audit
@@ -750,11 +766,7 @@ function financialStudyApprovalSnapshot(items, investmentSimulation = null) {
     motor360_base_fingerprint: investorState.audit?.data_source?.base_snapshot?.fingerprint || null,
     lineage: financialStudyRevisionState.sourceStudyId ? { source_study_id: financialStudyRevisionState.sourceStudyId, revision_number: 1, created_from_history: true, draft_id: financialStudyRevisionState.draftId, refreshed_at: financialStudyRevisionState.refreshedAt } : null,
     study_contract_rule: "Cada cota selecionada representa um contrato independente; cotas com e sem embutido podem ser consolidadas quando selecionadas.",
-    template_id: "financial-study-itau-imovel-v1",
-    template_version: "1.0",
-    policy_id: "itau-imovel-v1",
-    policy_version: "1.0",
-    asset_type: String(client.tipo_bem || profile.tipo_bem || "").trim().toLowerCase() || null,
+    ...template,
     study_steps: [
       "introducao", "simulacao_investimento", "melhores_consorcios", "quadro_resumo",
       "especialistas", "beneficios", "contratacao", "estrategias_contemplacao",
@@ -782,6 +794,7 @@ function financialStudyApprovalSnapshot(items, investmentSimulation = null) {
       group: item.grupo || item.grupo_id || "",
       source_row: item.source_row ?? null,
       administrator: item.administradora || "",
+      asset_type: item.tipo_bem || null,
       study_credit_basis: "credito_escolhido_por_cenario",
       calculation_contract_version: 1,
       quotas_by_scenario: { without_embedded: quotaCountFor(item, "without_embedded"), with_embedded: quotaCountFor(item, "with_embedded") },
@@ -803,8 +816,9 @@ function financialStudyApprovalSnapshot(items, investmentSimulation = null) {
       taxa_adm_ano_displayed: financialStudyAnnualRate(item).value,
       taxa_adm_ano_source: financialStudyAnnualRate(item).source,
       fundo_reserva: item.fundo_reserva ?? null,
-      fundo_reserva_ano: item.fundo_reserva_ano ?? null,
-      remaining_term: item.prazo_restante ?? null,
+      fundo_reserva_ano: financialStudyReserveAnnualRate(item),
+      fundo_reserva_ano_source: item.fundo_reserva_ano != null ? "planilha:fundo_reserva_ano" : "estimado:fundo_reserva × 12 ÷ prazo",
+      remaining_term: financialStudyRemainingTerm(item),
       due_day: item.vencimento_parcela ?? null,
       selected_scenarios: (item.cenarios || []).map((scenario) => ({ ...scenario })),
       source_mapping: item.mapeamento_origem || {},
@@ -815,7 +829,7 @@ function financialStudyApprovalSnapshot(items, investmentSimulation = null) {
         const manualBids = manualBidValuesFor(item, scenarioId, entry.quotas);
         const embeddedBid = Number(entry.scenario.lance_embutido || 0);
         const remainingBalance = Number(entry.scenario.saldo_devedor || 0);
-        const remainingTerm = Number(item.prazo_restante || 0);
+        const remainingTerm = Number(financialStudyRemainingTerm(item, entry.scenario) || 0);
         const initialInstallment = Number(entry.installmentPerQuota ?? entry.scenario.parcela_inicial ?? 0);
         return Array.from({ length: entry.quotas }, (_, index) => {
           const ownBid = Number(manualBids[index] || 0);
@@ -840,7 +854,7 @@ function financialStudyApprovalSnapshot(items, investmentSimulation = null) {
             initial_installment: Number(entry.installmentPerQuota ?? entry.scenario.parcela_inicial ?? 0),
             post_contemplation_installment: postInstallment,
             remaining_balance: entry.scenario.saldo_devedor ?? null,
-            remaining_term: item.prazo_restante ?? null,
+            remaining_term: financialStudyRemainingTerm(item, entry.scenario),
           };
         });
       }),
@@ -1442,7 +1456,7 @@ function renderFinancialStudyContracting() {
       const adminRate = numericValue(entry.item.taxa_adm) ?? numericValue(entry.item.taxa_total);
       const reserveRate = numericValue(entry.item.fundo_reserva);
       const reserveAnnualRate = financialStudyReserveAnnualRate(entry.item);
-      const term = numericValue(entry.item.prazo_restante ?? entry.item.prazo_remanescente);
+      const term = financialStudyRemainingTerm(entry.item, entry.scenario);
       const annualRateInfo = financialStudyAnnualRate(entry.item);
       const annualRate = annualRateInfo.value;
       for (let contractIndex = 1; contractIndex <= entry.quotas; contractIndex += 1) {
@@ -4341,11 +4355,16 @@ function financialStudyNumericValue(value) {
   return value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
 }
 
+function financialStudyRemainingTerm(item, scenario = null) {
+  const candidates = [item?.prazo_restante, item?.prazo_remanescente, scenario?.prazo_restante, scenario?.prazo_remanescente];
+  return candidates.map(financialStudyNumericValue).find((value) => value !== null && value > 0) ?? null;
+}
+
 function financialStudyAnnualRate(item) {
   const declared = financialStudyNumericValue(item?.taxa_adm_ano ?? item?.taxa_ano);
   if (declared !== null) return { value: declared, source: item?.taxa_adm_ano != null ? "planilha:AE" : "Motor 360:taxa_ano" };
   const total = financialStudyNumericValue(item?.taxa_adm ?? item?.taxa_total);
-  const term = financialStudyNumericValue(item?.prazo_restante ?? item?.prazo_remanescente);
+  const term = financialStudyRemainingTerm(item);
   return total !== null && term > 0
     ? { value: total * 12 / term, source: "estimado:taxa total × 12 ÷ prazo" }
     : { value: null, source: "indisponível" };
@@ -4772,7 +4791,7 @@ function selectedCompositionScenarioMetrics(items, scenarioId, desiredCreditOver
       targetCredit: perQuotaCredit * quotas,
       installment: total("parcela_inicial"),
       installmentAfter: scenario.parcela_pos_contemplacao == null ? null : manualBids.reduce((sum, bid) => {
-        const term = Number(item.prazo_restante ?? scenario.prazo_restante ?? 0);
+        const term = Number(financialStudyRemainingTerm(item, scenario) || 0);
         const balance = Number(scenario.saldo_devedor || 0);
         const embedded = Number(scenario.lance_embutido || 0);
         const initialInstallment = Number(scenario.parcela_inicial || 0);
@@ -8250,17 +8269,8 @@ async function loadLatestItauStudyAudit() {
   if (!target || studyTemplateLatestStudyLoaded) return;
   studyTemplateLatestStudyLoaded = true;
   try {
-    const list = await apiGet("/financial-studies?limit=200");
-    const candidates = (list.items || []).slice(0, 200);
-    const details = await Promise.all(candidates.map(async (item) => {
-      try { return (await apiGet(`/financial-studies/${encodeURIComponent(item.id)}`)).study; } catch { return null; }
-    }));
-    const itauStudies = details.filter((study) => {
-      const groups = study?.snapshot?.groups || [];
-      const assetType = String(study?.snapshot?.asset_type || study?.snapshot?.client?.profile?.tipo_bem || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-      return study?.status === "Aprovado" && groups.length > 0 && groups.every((group) => normalizeFinancialStudyAdministrator(group.administrator) === "itau") && (!assetType || assetType.includes("imovel"));
-    }).sort((left, right) => String(right.approved_at || "").localeCompare(String(left.approved_at || "")));
-    const study = itauStudies[0];
+    const response = await apiGet("/financial-studies/latest?administrator=itau&asset_type=imovel&status=Aprovado");
+    const study = response.study;
     if (!study) {
       target.innerHTML = '<p class="study-template-empty">Nenhum estudo aprovado exclusivamente para Itaú Imóveis foi encontrado no histórico consultado.</p>';
       return;

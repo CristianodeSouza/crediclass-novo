@@ -558,7 +558,7 @@ def create_study(*, client_name: str, approved_by: str, app_version: str, snapsh
     return {"id": study_id, "client_name": client_name, "approved_at": now, "approved_by": approved_by, "app_version": app_version}
 
 
-def list_studies(*, query: str = "", limit: int = 100) -> list[dict]:
+def list_studies(*, query: str = "", limit: int = 100, include_snapshot: bool = False) -> list[dict]:
     _, indexes = _headers()
     fields = ["study_id", "created_at", "status", "operator", "client_name", "administrator", "group_count", "crm_opportunity_id", "archive", "agreement_status", "agreement_at"]
     optional_fields = set(ARCHIVE_COLUMNS) | {"agreement_status", "agreement_at"}
@@ -579,14 +579,37 @@ def list_studies(*, query: str = "", limit: int = 100) -> list[dict]:
             continue
         archive_data = _decompress_archive(record.get("archive")) if record.get("archive") else {}
         lineage = (archive_data.get("snapshot") or {}).get("lineage") or {}
-        items.append({"id": record["study_id"], "client_name": record["client_name"], "approved_at": record["created_at"],
+        item = {"id": record["study_id"], "client_name": record["client_name"], "approved_at": record["created_at"],
                       "approved_by": record["operator"], "administrator": record["administrator"],
                       "group_count": int(record["group_count"]) if str(record["group_count"]).isdigit() else 0,
                       "crm_opportunity_id": record["crm_opportunity_id"],
                       "has_snapshot": bool(record["archive"]), "status": record["status"],
                       "agreement": {"status": record["agreement_status"] or "pending", "agreed_at": record["agreement_at"]},
-                      "source_study_id": lineage.get("source_study_id"), "revision_number": lineage.get("revision_number")})
+                      "source_study_id": lineage.get("source_study_id"), "revision_number": lineage.get("revision_number")}
+        if include_snapshot:
+            item["snapshot"] = archive_data.get("snapshot") if archive_data else None
+        items.append(item)
     return list(reversed(items))[:max(1, min(int(limit), 200))]
+
+
+def select_latest_snapshot_study(items: list[dict], *, administrator: str = "", asset_type: str = "", status: str = "Aprovado") -> dict | None:
+    wanted_admin = administrator.strip().casefold()
+    wanted_type = asset_type.strip().casefold()
+    wanted_status = status.strip().casefold()
+    matches = []
+    for item in items:
+        if wanted_status and str(item.get("status") or "").strip().casefold() != wanted_status:
+            continue
+        snapshot = item.get("snapshot") or {}
+        groups = snapshot.get("groups") or []
+        administrators = {str(group.get("administrator") or "").strip().casefold() for group in groups}
+        types = {str(group.get("asset_type") or group.get("tipo_bem") or snapshot.get("asset_type") or "").strip().casefold() for group in groups}
+        if wanted_admin and administrators != {wanted_admin}:
+            continue
+        if wanted_type and (not types or any(wanted_type not in value for value in types)):
+            continue
+        matches.append(item)
+    return sorted(matches, key=lambda item: str(item.get("approved_at") or ""), reverse=True)[0] if matches else None
 
 
 def get_study(study_id: str) -> dict | None:

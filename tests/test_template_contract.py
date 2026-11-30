@@ -1,0 +1,23 @@
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+APP_JS = (ROOT / "backend" / "static" / "js" / "app.js").read_text(encoding="utf-8")
+MAIN_PY = (ROOT / "backend" / "main.py").read_text(encoding="utf-8")
+
+
+def test_template_identity_is_resolved_from_selected_groups():
+    assert "function resolveStudyTemplateIdentity(items)" in APP_JS
+    assert 'item.tipo_bem' in APP_JS
+    assert 'financial-study-itau-imovel-v1' in APP_JS
+
+
+def test_latest_audit_uses_filtered_backend_endpoint():
+    assert '/financial-studies/latest?administrator=itau&asset_type=imovel&status=Aprovado' in APP_JS
+    assert 'select_latest_snapshot_study' in MAIN_PY
+
+
+def test_reserve_and_term_fallbacks_are_documented_in_code():
+    assert 'function financialStudyReserveAnnualRate(item)' in APP_JS
+    assert 'function financialStudyRemainingTerm(item' in APP_JS
+    assert 'fundo_reserva_ano_source' in APP_JS

@@ -387,6 +387,32 @@ def list_financial_studies(request: Request, query: str = Query(default="", max_
         return JSONResponse(status_code=503, content={"success": False, "error": "Não foi possível carregar o histórico de estudos."})
 
 
+_LATEST_STUDY_CACHE: dict[tuple[str, str, str], tuple[float, dict | None]] = {}
+
+
+@app.get("/api/financial-studies/latest")
+def latest_financial_study(request: Request, administrator: str = Query(default="", max_length=80), asset_type: str = Query(default="", max_length=80), status: str = Query(default="Aprovado", max_length=40)):
+    """Return the latest filtered study using one batched archive read and a short cache."""
+    cache_key = (administrator.strip().casefold(), asset_type.strip().casefold(), status.strip().casefold())
+    now = time.monotonic()
+    cached = _LATEST_STUDY_CACHE.get(cache_key)
+    if cached and now - cached[0] < 30:
+        return {"success": True, "study": cached[1], "cached": True}
+    try:
+        candidates = financial_studies.list_studies(limit=200, include_snapshot=True)
+        wanted_admin, wanted_type, wanted_status = cache_key
+        result = financial_studies.select_latest_snapshot_study(candidates, administrator=wanted_admin, asset_type=wanted_type, status=wanted_status)
+        if result:
+            result = financial_studies.get_study(result["id"])
+        _LATEST_STUDY_CACHE[cache_key] = (now, result)
+        return {"success": True, "study": result, "cached": False}
+    except RuntimeError as error:
+        return JSONResponse(status_code=503, content={"success": False, "error": str(error)})
+    except Exception:
+        logger.exception("Falha ao carregar último estudo filtrado")
+        return JSONResponse(status_code=503, content={"success": False, "error": "Não foi possível carregar o último estudo filtrado."})
+
+
 @app.get("/api/financial-studies/{study_id}/pdf")
 def download_financial_study_pdf_route(study_id: str, request: Request, job: str | None = None):
     if job:
@@ -1731,8 +1757,8 @@ def admin_auth_audit(request: Request):
 
 @app.get("/api/configuracoes")
 def configuracoes_obter(request: Request):
-    if not _is_administrator_request(request):
-        return JSONResponse(status_code=403, content={"success": False, "error": "Apenas administradores podem consultar configurações."})
+    if not getattr(request.state, "auth_user", None):
+        return JSONResponse(status_code=401, content={"success": False, "error": "Autenticação necessária."})
     logger.info("GET /api/configuracoes")
     settings = get_settings()
     data = get_configuracoes()

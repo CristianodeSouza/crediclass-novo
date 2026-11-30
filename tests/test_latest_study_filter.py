@@ -1,0 +1,30 @@
+from backend.financial_studies import select_latest_snapshot_study
+
+
+def study(study_id, approved_at, status="Aprovado", admin="ITAÚ", asset_type="imovel"):
+    return {
+        "id": study_id,
+        "approved_at": approved_at,
+        "status": status,
+        "snapshot": {"groups": [{"administrator": admin, "asset_type": asset_type}]},
+    }
+
+
+def test_selects_latest_matching_itau_property_study():
+    result = select_latest_snapshot_study([
+        study("old", "2026-01-01T10:00:00"),
+        study("new", "2026-02-01T10:00:00"),
+        study("car", "2026-03-01T10:00:00", asset_type="automovel"),
+    ], administrator="itau", asset_type="imovel")
+    assert result["id"] == "new"
+
+
+def test_does_not_classify_automobile_as_property():
+    result = select_latest_snapshot_study([study("car", "2026-03-01T10:00:00", asset_type="automovel")], administrator="itau", asset_type="imovel")
+    assert result is None
+
+
+def test_requires_exclusive_administrator_match():
+    mixed = study("mixed", "2026-03-01T10:00:00")
+    mixed["snapshot"]["groups"].append({"administrator": "PORTO", "asset_type": "imovel"})
+    assert select_latest_snapshot_study([mixed], administrator="itau", asset_type="imovel") is None
