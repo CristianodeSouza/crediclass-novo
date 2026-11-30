@@ -3742,6 +3742,12 @@ body[data-theme="escuro"] .btn-outline-secondary {
 .study-template-section-number { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: #2e3f47; color: #fff; font-weight: 700; }
 .study-template-section-body { border-top: 1px solid #e8edef; padding: 14px 18px 8px 57px; color: #526268; }
 .study-template-section-body p { margin: 0 0 9px; }
+.study-template-variable-list { margin-top: 18px; }
+.study-template-variable-list h4 { margin: 0 0 10px; color: #2e3f47; font-size: 0.95rem; }
+.study-template-variable-table { margin-bottom: 8px; font-size: 0.86rem; }
+.study-template-variable-table th:first-child { width: 18%; }
+.study-template-variable-table td:nth-child(2) { width: 32%; }
+.study-template-variable-table code { color: #1f5d78; white-space: normal; word-break: break-word; }
 .study-template-rules-table th { white-space: nowrap; width: 24%; }
 .study-template-audit-summary { margin-top: 8px; }
 
