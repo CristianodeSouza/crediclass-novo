@@ -8197,6 +8197,8 @@ const STUDY_TEMPLATE_AUDIT = {
   ],
 };
 
+let studyTemplateLatestStudyLoaded = false;
+
 function renderStudyTemplateAudit() {
   const summary = document.querySelector("[data-study-template-summary]");
   const sectionsTarget = document.querySelector("[data-study-template-sections]");
@@ -8235,6 +8237,56 @@ function renderStudyTemplateAudit() {
     </details>
   `).join("");
   rulesTarget.innerHTML = `<div class="table-responsive"><table class="table study-template-rules-table"><thead><tr><th>Dimensão</th><th>Definição auditável</th></tr></thead><tbody>${STUDY_TEMPLATE_AUDIT.rules.map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`).join("")}</tbody></table></div>`;
+  loadLatestItauStudyAudit();
+}
+
+async function loadLatestItauStudyAudit() {
+  const target = document.querySelector("[data-study-template-latest-study]");
+  if (!target || studyTemplateLatestStudyLoaded) return;
+  studyTemplateLatestStudyLoaded = true;
+  try {
+    const list = await apiGet("/financial-studies?limit=20");
+    const candidates = (list.items || []).slice(0, 20);
+    const details = await Promise.all(candidates.map(async (item) => {
+      try { return (await apiGet(`/financial-studies/${encodeURIComponent(item.id)}`)).study; } catch { return null; }
+    }));
+    const itauStudies = details.filter((study) => {
+      const groups = study?.snapshot?.groups || [];
+      return groups.length > 0 && groups.every((group) => normalizeFinancialStudyAdministrator(group.administrator) === "itau");
+    }).sort((left, right) => String(right.approved_at || "").localeCompare(String(left.approved_at || "")));
+    const study = itauStudies[0];
+    if (!study) {
+      target.innerHTML = '<p class="study-template-empty">Nenhum estudo aprovado exclusivamente para Itaú Imóveis foi encontrado no histórico consultado.</p>';
+      return;
+    }
+    const snapshot = study.snapshot || {};
+    const groups = snapshot.groups || [];
+    const contracts = groups.flatMap((group) => (group.contracts || []).map((contract) => ({ ...contract, administrator: group.administrator, sourceRow: group.source_row, taxAnnual: group.taxa_adm_ano_displayed ?? group.taxa_adm_ano, taxAnnualSource: group.taxa_adm_ano_source, taxTotal: group.taxa_adm, reserveTotal: group.fundo_reserva, reserveAnnual: group.fundo_reserva_ano, term: group.remaining_term })));
+    const money = (value) => value == null || value === "" || !Number.isFinite(Number(value)) ? "Não informado" : formatMoney(Number(value));
+    const pct = (value) => value == null || value === "" || !Number.isFinite(Number(value)) ? "Não informado" : formatPercent(Number(value));
+    const sum = (field) => contracts.reduce((total, contract) => total + (Number(contract[field]) || 0), 0);
+    const values = [
+      ["Estudo", study.id],
+      ["Cliente", study.client_name || snapshot.client?.name || "Não informado"],
+      ["Aprovado em", financialStudyHistoryDate(study.approved_at)],
+      ["Grupos", groups.map((group) => group.group || "-").join(" · ")],
+      ["Contratos", contracts.length],
+      ["Carta contratada", money(sum("contracted_credit"))],
+      ["Crédito líquido", money(sum("liquid_credit"))],
+      ["Lance embutido", money(sum("embedded_bid"))],
+      ["Lance manual", money(sum("own_bid"))],
+      ["Lance total", money(sum("total_bid"))],
+      ["Taxa ADM ao ano", pct(contracts[0]?.taxAnnual)],
+      ["Origem taxa ADM ao ano", contracts[0]?.taxAnnualSource || "Não informado"],
+      ["Taxa ADM total", pct(contracts[0]?.taxTotal)],
+      ["Fundo de reserva ao ano", pct(contracts[0]?.reserveAnnual)],
+      ["Fundo de reserva total", pct(contracts[0]?.reserveTotal)],
+    ];
+    const contractRows = contracts.map((contract) => `<tr><th>${escapeHtml(`${contract.group || "Grupo -"} · ${contract.scenario === "with_embedded" ? "Com embutido" : "Sem embutido"} · Cota ${contract.contract_index || "-"}`)}</th><td>${money(contract.contracted_credit)}</td><td>${money(contract.liquid_credit)}</td><td>${money(contract.embedded_bid)}</td><td>${money(contract.own_bid)}</td><td>${money(contract.total_bid)}</td><td>${money(contract.initial_installment)}</td><td>${money(contract.post_contemplation_installment)}</td></tr>`).join("");
+    target.innerHTML = `<div class="details-grid study-template-latest-summary">${values.map(([label, value]) => detailField(label, value)).join("")}</div><h4 class="study-template-example-heading">Contratos e composição real do estudo</h4><div class="table-responsive"><table class="table study-template-example-table"><thead><tr><th>Contrato</th><th>Carta contratada</th><th>Crédito líquido</th><th>Embutido</th><th>Manual</th><th>Total</th><th>Parcela inicial</th><th>Parcela pós-contemplação</th></tr></thead><tbody>${contractRows || '<tr><td colspan="8">Nenhum contrato detalhado no snapshot.</td></tr>'}</tbody></table></div><p class="study-template-example-note">Este bloco é uma amostra real do último estudo aprovado localizado no Histórico. Ele não recalcula os valores; apenas exibe o snapshot persistido na aprovação.</p>`;
+  } catch (error) {
+    target.innerHTML = `<p class="study-template-empty">Não foi possível carregar o último estudo Itaú Imóveis: ${escapeHtml(error.message || "erro desconhecido")}.</p>`;
+  }
 }
 
 function adminRuleNumber(value) {

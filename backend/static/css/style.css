@@ -3750,6 +3750,11 @@ body[data-theme="escuro"] .btn-outline-secondary {
 .study-template-variable-table code { color: #1f5d78; white-space: normal; word-break: break-word; }
 .study-template-rules-table th { white-space: nowrap; width: 24%; }
 .study-template-audit-summary { margin-top: 8px; }
+.study-template-latest-summary { margin-top: 8px; }
+.study-template-example-heading { margin: 22px 0 10px; color: #2e3f47; }
+.study-template-example-table { font-size: 0.82rem; }
+.study-template-example-table th { white-space: nowrap; }
+.study-template-example-note, .study-template-empty, .study-template-loading { color: #65767d; margin: 14px 0 4px; }
 
 .administrator-plans-card {
   min-height: 520px;
