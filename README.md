@@ -33,3 +33,7 @@ Etapa 0 - Base:
 - Navegacao entre telas sem reload.
 - Cliente API em `api.js`.
 - Health check em `/api/health`.
+
+## Template do Estudo Financeiro
+
+O **Template do Estudo** é a soma das 12 etapas que compõem um estudo financeiro. A definição oficial, a ordem das etapas e as regras de manutenção estão documentadas em [`docs/TEMPLATE_ESTUDO_FINANCEIRO.md`](docs/TEMPLATE_ESTUDO_FINANCEIRO.md).
