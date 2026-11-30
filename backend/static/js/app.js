@@ -780,6 +780,9 @@ function buildFinancialStudyAuditValues(items) {
   record("quadro_resumo.taxa_adm_ano", annualRates.length ? annualRates.reduce((sum, value) => sum + value, 0) / annualRates.length : null, { rates: annualRates }, "média das taxas anuais; fallback taxa total × 12 ÷ prazo", "financialStudyAnnualRate", annualRates.length ? formatPercent(annualRates.reduce((sum, value) => sum + value, 0) / annualRates.length) : "Não informado", "grupos");
   const reserveRates = allEntries.map((entry) => financialStudyReserveAnnualRate(entry.item)).filter((value) => value != null);
   record("quadro_resumo.fundo_reserva_ano", reserveRates.length ? reserveRates.reduce((sum, value) => sum + value, 0) / reserveRates.length : null, { rates: reserveRates }, "média do fundo total × 12 ÷ prazo", "financialStudyReserveAnnualRate", reserveRates.length ? formatPercent(reserveRates.reduce((sum, value) => sum + value, 0) / reserveRates.length) : "Não informado", "grupos");
+  const adminCharges = allEntries.map((entry) => Number(entry.grossCreditPerQuota || 0) * Number(entry.item?.taxa_adm || entry.item?.taxa_total || 0));
+  const adminChargeTotal = adminCharges.reduce((sum, value) => sum + value, 0);
+  record("quadro_resumo.taxa_adm_valor", adminChargeTotal, { charges: adminCharges }, "Σ crédito contratado × taxa ADM", "Calculado: chargeTotal(entries, 'taxa_adm')", formatMoney(adminChargeTotal), "consolidado");
   return values;
 }
 
