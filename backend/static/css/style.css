@@ -3733,6 +3733,18 @@ body[data-theme="escuro"] .btn-outline-secondary {
   font-weight: 700;
 }
 
+.study-template-readonly-note { margin-top: 18px; }
+.study-template-section { border: 1px solid #d9e0e3; border-radius: 8px; margin: 10px 0; background: #fff; }
+.study-template-section summary { cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 13px 15px; list-style: none; }
+.study-template-section summary::-webkit-details-marker { display: none; }
+.study-template-section summary strong { display: block; color: #22343b; }
+.study-template-section summary small { display: block; margin-top: 3px; color: #6b7a80; }
+.study-template-section-number { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: #2e3f47; color: #fff; font-weight: 700; }
+.study-template-section-body { border-top: 1px solid #e8edef; padding: 14px 18px 8px 57px; color: #526268; }
+.study-template-section-body p { margin: 0 0 9px; }
+.study-template-rules-table th { white-space: nowrap; width: 24%; }
+.study-template-audit-summary { margin-top: 8px; }
+
 .administrator-plans-card {
   min-height: 520px;
 }

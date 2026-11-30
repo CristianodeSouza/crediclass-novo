@@ -487,6 +487,7 @@
             <ul class="nav nav-tabs details-tabs" role="tablist">
               <li class="nav-item" role="presentation"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#configUsuarios" type="button" role="tab">Usuarios</button></li>
               <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#configAdministradoras" type="button" role="tab">Regras Administradoras</button></li>
+              <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#configTemplatesEstudo" type="button" role="tab">Templates do Estudo</button></li>
               <li class="nav-item" role="presentation" data-admin-only><button class="nav-link" data-bs-toggle="tab" data-bs-target="#configSistema" type="button" role="tab">Backup & Logs</button></li>
             </ul>
 
@@ -560,6 +561,40 @@
                   <div class="administrator-table-note">
                     <span>Os dados fixos acima filtram administradoras. Dados que mudam por grupo continuam sendo mantidos no Mapa de Grupos e no historico mensal.</span>
                   </div>
+                </div>
+              </section>
+
+              <section id="configTemplatesEstudo" class="tab-pane fade" role="tabpanel">
+                <div class="content-card">
+                  <div class="table-toolbar">
+                    <div>
+                      <h2>Template Modelo Itaú Imóveis</h2>
+                      <p>Visão somente leitura da definição que está sendo usada pelo Estudo Financeiro.</p>
+                    </div>
+                    <span class="status-badge" data-study-template-status>ATIVO</span>
+                  </div>
+                  <div class="details-grid study-template-audit-summary" data-study-template-summary></div>
+                  <p class="administrator-table-note study-template-readonly-note">Esta área é exclusivamente para auditoria. Templates, regras de negócio e fórmulas são alterados somente no código e publicados pelo fluxo de desenvolvimento.</p>
+                </div>
+
+                <div class="content-card">
+                  <div class="table-toolbar">
+                    <div>
+                      <h2>Composição das 12 etapas</h2>
+                      <p>As etapas abaixo são lidas da estrutura atual do Estudo Financeiro.</p>
+                    </div>
+                  </div>
+                  <div class="study-template-sections" data-study-template-sections></div>
+                </div>
+
+                <div class="content-card">
+                  <div class="table-toolbar">
+                    <div>
+                      <h2>Regras de negócio do template</h2>
+                      <p>Regras atualmente associadas ao Template Modelo Itaú Imóveis.</p>
+                    </div>
+                  </div>
+                  <div class="study-template-rules" data-study-template-rules></div>
                 </div>
               </section>
 

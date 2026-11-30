@@ -8126,6 +8126,7 @@ function renderConfiguracoes(data) {
 
   renderBusinessRules(data.regras_negocio_feedbacks || {});
   renderAdministratorRules(data.administradoras_regras || []);
+  renderStudyTemplateAudit();
   document.getElementById("configSystemGrid").innerHTML = [
     ["Aplicacao", sistema.app],
     ["Versao", sistema.version],
@@ -8136,6 +8137,81 @@ function renderConfiguracoes(data) {
     ["Logs nesta sessao", operationalLogs.length],
   ].map(([label, value]) => detailField(label, value)).join("");
   renderOperationalLogs();
+}
+
+const STUDY_TEMPLATE_AUDIT = {
+  id: "financial-study-itau-imovel-v1",
+  name: "Template Modelo Itaú Imóveis",
+  administrator: "ITAÚ",
+  assetType: "Imóvel",
+  version: "1.0",
+  status: "ATIVO",
+  source: "Estrutura atual do Estudo Financeiro e código da aplicação",
+  sections: {
+    1: { type: "Comum", description: "Apresentação institucional e contextualização do estudo.", rules: "Sem cálculo específico de administradora." },
+    2: { type: "Comum", description: "Simulação do custo de oportunidade dos recursos investidos.", rules: "Taxa anual simulada editável na própria prévia do estudo." },
+    3: { type: "Parametrizada", description: "Apresentação dos melhores consórcios e dos critérios de seleção.", rules: "Usa grupos, administradora, histórico e condições recebidas do Motor 360." },
+    4: { type: "Calculada", description: "Consolidação de cartas, parcelas, lances, taxas e fundo de reserva.", rules: "Usa os cenários, cotas e métricas financeiras selecionadas no Motor 360." },
+    5: { type: "Comum", description: "Apresentação dos especialistas e serviços da jornada.", rules: "Conteúdo institucional do template." },
+    6: { type: "Administradora", description: "Benefícios apresentados para a administradora selecionada.", rules: "Para o template atual, exibe os benefícios cadastrados para o Itaú." },
+    7: { type: "Calculada", description: "Dados consolidados da contratação por cenário.", rules: "Exibe crédito, parcela, prazo, lance e saldo conforme os grupos selecionados." },
+    8: { type: "Comum", description: "Estratégias de contemplação apresentadas ao cliente.", rules: "Texto orientativo baseado nas estratégias e no histórico dos grupos." },
+    9: { type: "Dados do Motor 360", description: "Histórico de lances contemplados dos grupos.", rules: "Usa o histórico mensal recebido para os grupos selecionados." },
+    10: { type: "Calculada", description: "Projeção de contemplação para os cenários selecionados.", rules: "Usa cenários, perfis e referências de contemplação do Motor 360." },
+    11: { type: "Operacional", description: "Datas limites de adesão e próximos eventos.", rules: "Consulta o Mapa de Assembleias e as regras operacionais por administradora." },
+    12: { type: "Comum", description: "Ressalvas, caráter informativo e responsabilidades do cliente.", rules: "Texto institucional e de responsabilidade da decisão." },
+  },
+  rules: [
+    ["Identificação", "Template Modelo Itaú Imóveis · política visual atual · versão 1.0"],
+    ["Fonte da estrutura", "As 12 etapas são lidas dos elementos data-study-part do Estudo Financeiro atual."],
+    ["Administradora", "O template é destinado à composição exclusiva de grupos do ITAÚ."],
+    ["Cenários", "A composição considera os cenários sem lance embutido e com lance embutido quando selecionados."],
+    ["Cotas", "Os valores do estudo respeitam a quantidade de cotas definida no Motor 360."],
+    ["Histórico", "Histórico de lances e contemplações é apresentado conforme os dados dos grupos selecionados."],
+    ["Assembleias", "Datas operacionais são consultadas no Mapa de Assembleias."],
+    ["Persistência", "A aprovação salva o snapshot e o HTML renderizado para histórico, compartilhamento e PDF."],
+    ["Governança", "A aba é somente leitura; alterações do template acontecem exclusivamente no código e no Git."],
+  ],
+};
+
+function renderStudyTemplateAudit() {
+  const summary = document.querySelector("[data-study-template-summary]");
+  const sectionsTarget = document.querySelector("[data-study-template-sections]");
+  const rulesTarget = document.querySelector("[data-study-template-rules]");
+  if (!summary || !sectionsTarget || !rulesTarget) return;
+
+  const sourceSections = [...document.querySelectorAll("#screen-estudo .financial-study-part[data-study-part]")]
+    .sort((a, b) => Number(a.dataset.studyPart) - Number(b.dataset.studyPart));
+  const sectionData = sourceSections.map((node) => {
+    const number = Number(node.dataset.studyPart);
+    const titleNode = node.querySelector(`#financialStudyPart${number}Title, h1, h2, h3`);
+    const meta = STUDY_TEMPLATE_AUDIT.sections[number] || {};
+    return {
+      number,
+      name: node.dataset.studyPartName || titleNode?.textContent?.trim() || "Etapa sem título",
+      title: titleNode?.textContent?.trim() || node.dataset.studyPartName || "Etapa sem título",
+      ...meta,
+    };
+  });
+  const status = document.querySelector("[data-study-template-status]");
+  if (status) status.textContent = STUDY_TEMPLATE_AUDIT.status;
+  summary.innerHTML = [
+    ["Template", STUDY_TEMPLATE_AUDIT.name],
+    ["Administradora", STUDY_TEMPLATE_AUDIT.administrator],
+    ["Finalidade", STUDY_TEMPLATE_AUDIT.assetType],
+    ["Identificador", STUDY_TEMPLATE_AUDIT.id],
+    ["Versão", STUDY_TEMPLATE_AUDIT.version],
+    ["Status", STUDY_TEMPLATE_AUDIT.status],
+    ["Etapas identificadas", `${sectionData.length} de 12`],
+    ["Origem", STUDY_TEMPLATE_AUDIT.source],
+  ].map(([label, value]) => detailField(label, value)).join("");
+  sectionsTarget.innerHTML = sectionData.map((section) => `
+    <details class="study-template-section">
+      <summary><span class="study-template-section-number">${section.number}</span><span><strong>${escapeHtml(section.title)}</strong><small>${escapeHtml(section.type || "Não classificada")}</small></span></summary>
+      <div class="study-template-section-body"><p><strong>Nome técnico:</strong> ${escapeHtml(section.name)}</p><p><strong>Composição:</strong> ${escapeHtml(section.description || "Descrição não cadastrada.")}</p><p><strong>Regra:</strong> ${escapeHtml(section.rules || "Regra não cadastrada.")}</p></div>
+    </details>
+  `).join("");
+  rulesTarget.innerHTML = `<div class="table-responsive"><table class="table study-template-rules-table"><thead><tr><th>Dimensão</th><th>Definição auditável</th></tr></thead><tbody>${STUDY_TEMPLATE_AUDIT.rules.map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
 function adminRuleNumber(value) {
