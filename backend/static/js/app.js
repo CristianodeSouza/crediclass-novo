@@ -761,7 +761,36 @@ const STUDY_FIELD_REGISTRY = [
   ["quadro_resumo.taxa_adm_valor", "Taxa administrativa em valor", "chargeTotal(entries, 'taxa_adm')", "Σ crédito contratado × taxa ADM", "R$", "consolidado", "chargeTotal"],
 ];
 
+let financialStudyAuditRuntime = {};
+
+function captureRenderedFinancialStudyAudit(target, items = []) {
+  const values = {};
+  target.querySelectorAll("[data-audit-key]").forEach((node) => {
+    const key = node.dataset.auditKey;
+    const definition = STUDY_FIELD_REGISTRY.find(([entryKey]) => entryKey === key);
+    values[key] = {
+      value: node.textContent.trim(),
+      display: node.textContent.trim(),
+      inputs: {},
+      source: definition?.[2] || "Estudo Financeiro",
+      formula: definition?.[3] || "Valor exibido pelo Estudo Financeiro",
+      unit: definition?.[4] || "",
+      scope: definition?.[5] || "",
+      functionName: definition?.[6] || "",
+      status: /taxa ADM ao ano|fundo de reserva ao ano/i.test(definition?.[1] || "") ? "ESTIMADO OU EXTRAÍDO — consultar origem do grupo" : "EXTRAÍDO/CALCULADO",
+      registry_version: "1.1",
+    };
+  });
+  const annualSources = [...new Set(items.map((item) => financialStudyAnnualRate(item).source).filter(Boolean))];
+  const reserveSources = [...new Set(items.map((item) => item.fundo_reserva_ano != null ? "Motor 360:fundo_reserva_ano" : "estimado:fundo reserva × 12 ÷ prazo"))];
+  if (values["quadro_resumo.taxa_adm_ano"]) { values["quadro_resumo.taxa_adm_ano"].source = annualSources.join("; "); values["quadro_resumo.taxa_adm_ano"].status = annualSources.some((source) => source.includes("estimado")) ? "ESTIMADO" : "EXTRAÍDO"; }
+  if (values["quadro_resumo.fundo_reserva_ano"]) { values["quadro_resumo.fundo_reserva_ano"].source = reserveSources.join("; "); values["quadro_resumo.fundo_reserva_ano"].status = reserveSources.some((source) => source.includes("estimado")) ? "ESTIMADO" : "EXTRAÍDO"; }
+  financialStudyAuditRuntime = values;
+  return values;
+}
+
 function buildFinancialStudyAuditValues(items) {
+  return financialStudyAuditRuntime; } /* Deprecated: audit values are captured from rendered HTML below.
   const values = {};
   const scenarios = ["without_embedded", "with_embedded"];
   const metrics = Object.fromEntries(scenarios.map((id) => [id, selectedCompositionScenarioMetrics(items, id)]));
@@ -786,6 +815,8 @@ function buildFinancialStudyAuditValues(items) {
   return values;
 }
 
+  }
+*/
 function financialStudyApprovalSnapshot(items, investmentSimulation = null) {
   const client = motor360ClientProfile();
   const profile = collectClientProfile?.() || {};
@@ -805,7 +836,7 @@ function financialStudyApprovalSnapshot(items, investmentSimulation = null) {
     lineage: financialStudyRevisionState.sourceStudyId ? { source_study_id: financialStudyRevisionState.sourceStudyId, revision_number: 1, created_from_history: true, draft_id: financialStudyRevisionState.draftId, refreshed_at: financialStudyRevisionState.refreshedAt } : null,
     study_contract_rule: "Cada cota selecionada representa um contrato independente; cotas com e sem embutido podem ser consolidadas quando selecionadas.",
     ...template,
-    audit_values: buildFinancialStudyAuditValues(items),
+    audit_values: financialStudyAuditRuntime,
     study_steps: [
       "introducao", "simulacao_investimento", "melhores_consorcios", "quadro_resumo",
       "especialistas", "beneficios", "contratacao", "estrategias_contemplacao",
@@ -1967,7 +1998,7 @@ function renderFinancialStudySummary() {
   const consolidatedReserveTotal = weightedRate(consolidatedEntries, "fundo_reserva");
   const percentLabel = (value) => value == null ? "Não informado" : formatPercent(value);
   const consolidatedQuotaCount = consolidatedEntries.reduce((count, entry) => count + entry.quotas, 0);
-  const summaryMetric = (label, value, className = "") => `<div class="financial-study-part4-standard-metric ${className}"><span>${label}</span><strong>${value}</strong></div>`;
+  const summaryMetric = (label, value, className = "") => { const plain = String(label).replace(/<[^>]+>/g, "").trim(); const key = { "Carta de Crédito": "quadro_resumo.carta_credito", "Parcelassem seguro": "quadro_resumo.parcela_inicial", "PrazoMeses": "quadro_resumo.prazo", "Taxa AdministrativaAo Ano": "quadro_resumo.taxa_adm_ano", "Fundo de ReservaAo Ano": "quadro_resumo.fundo_reserva_ano", "Taxa AdministrativaTotal": "quadro_resumo.taxa_adm_total", "Fundo de ReservaTotal": "quadro_resumo.fundo_reserva_total", "Taxa administrativa total": "quadro_resumo.taxa_adm_valor" }[plain.replace(/\s+/g, "")]; return `<div class="financial-study-part4-standard-metric ${className}"><span>${label}</span><strong${key ? ` data-audit-key="${key}"` : ""}>${value}</strong></div>`; };
   const standardSimulation = () => {
     const entries = consolidatedEntries;
     if (!entries.length) return "";
@@ -2061,6 +2092,9 @@ function renderFinancialStudySummary() {
   const adminsText = escapeHtml(adminLabel);
   const excluded = selectedItems.filter((item) => !pendingReviewItems.includes(item) && !groupHasPositiveScenarioQuota(motor360GroupKey(item)));
   target.innerHTML = `${renderQuotaReviewBannerForStudy(selectedItems)}<div data-financial-study-exclusions>${excluded.length ? `<div class="motor360-quota-review-alert" role="status"><strong>Grupos fora do estudo</strong><span>${excluded.map((item) => `Grupo ${escapeHtml(item.grupo || item.grupo_id || "-")} selecionado sem cotas; fora dos cálculos.`).join("<br>")}</span></div>` : ""}</div><p class="financial-study-part4-administrator">Administradora(s): <strong class="financial-study-motor-value">${adminsText}</strong></p>${consolidatedSummary}<details class="financial-study-part4-profile-scenarios"><summary class="financial-study-part4-profile-scenarios-title">Detalhamento dos contratos independentes selecionados</summary><div class="financial-study-part4-profile-scenarios-content">${scenarioTables}</div></details><p class="financial-study-part4-source-note">Cada cota selecionada representa um contrato independente. Cotas sem e com lance embutido podem ser selecionadas simultaneamente e entram na consolidação. Cada detalhamento mantém o cenário de origem, e o crédito, parcela e prazo vêm do contrato correspondente. ${historySummary()} ${incompleteGroupCount > 0 ? `Há grupos sem dados naquele cenário; cada resumo inclui somente contratos ativos do próprio cenário.` : ""}</p>`;
+  target.querySelectorAll(".financial-study-part4-standard-charge-grid > div").forEach((block) => { const label = block.querySelector("strong")?.textContent?.replace(/\s+/g, " ").trim() || ""; const key = label.startsWith("Lance Embutido") ? "quadro_resumo.lance_embutido" : label.startsWith("Lance Manual") ? "quadro_resumo.lance_manual" : null; if (key) block.querySelector("b")?.setAttribute("data-audit-key", key); });
+  target.querySelectorAll(".financial-study-part4-standard-lottery td").forEach((cell) => { const label = cell.dataset.label || ""; if (label === "Disponível") cell.dataset.auditKey = "quadro_resumo.carta_credito"; });
+  captureRenderedFinancialStudyAudit(target, items);
   target.querySelector(".financial-study-part4-consolidated-note")?.remove();
   const detailTitle = target.querySelector(".financial-study-part4-profile-scenarios-title");
   if (detailTitle) detailTitle.textContent = "Detalhamento de cada cenário";
