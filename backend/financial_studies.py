@@ -6,6 +6,7 @@ import base64
 import hashlib
 import html
 import json
+import unicodedata
 import math
 import os
 import re
@@ -593,17 +594,21 @@ def list_studies(*, query: str = "", limit: int = 100, include_snapshot: bool = 
 
 
 def select_latest_snapshot_study(items: list[dict], *, administrator: str = "", asset_type: str = "", status: str = "Aprovado") -> dict | None:
-    wanted_admin = administrator.strip().casefold()
-    wanted_type = asset_type.strip().casefold()
-    wanted_status = status.strip().casefold()
+    def normalize(value: object) -> str:
+        text = unicodedata.normalize("NFD", str(value or ""))
+        return "".join(char for char in text if unicodedata.category(char) != "Mn").casefold().strip()
+
+    wanted_admin = normalize(administrator)
+    wanted_type = normalize(asset_type)
+    wanted_status = normalize(status)
     matches = []
     for item in items:
-        if wanted_status and str(item.get("status") or "").strip().casefold() != wanted_status:
+        if wanted_status and normalize(item.get("status")) != wanted_status:
             continue
         snapshot = item.get("snapshot") or {}
         groups = snapshot.get("groups") or []
-        administrators = {str(group.get("administrator") or "").strip().casefold() for group in groups}
-        types = {str(group.get("asset_type") or group.get("tipo_bem") or snapshot.get("asset_type") or "").strip().casefold() for group in groups}
+        administrators = {normalize(group.get("administrator")) for group in groups}
+        types = {normalize(group.get("asset_type") or group.get("tipo_bem") or snapshot.get("asset_type")) for group in groups}
         if wanted_admin and administrators != {wanted_admin}:
             continue
         if wanted_type and (not types or any(wanted_type not in value for value in types)):
