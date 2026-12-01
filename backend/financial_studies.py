@@ -593,7 +593,7 @@ def list_studies(*, query: str = "", limit: int = 100, include_snapshot: bool = 
     return list(reversed(items))[:max(1, min(int(limit), 200))]
 
 
-def select_latest_snapshot_study(items: list[dict], *, administrator: str = "", asset_type: str = "", status: str = "Aprovado") -> dict | None:
+def select_latest_snapshot_study(items: list[dict], *, administrator: str = "", asset_type: str = "", status: str = "Aprovado", require_audit: bool = False) -> dict | None:
     def normalize(value: object) -> str:
         text = unicodedata.normalize("NFD", str(value or ""))
         return "".join(char for char in text if unicodedata.category(char) != "Mn").casefold().strip()
@@ -606,6 +606,8 @@ def select_latest_snapshot_study(items: list[dict], *, administrator: str = "", 
         if wanted_status and normalize(item.get("status")) != wanted_status:
             continue
         snapshot = item.get("snapshot") or {}
+        if require_audit and not snapshot.get("audit_values"):
+            continue
         groups = snapshot.get("groups") or []
         administrators = {normalize(group.get("administrator")) for group in groups}
         types = {normalize(group.get("asset_type") or group.get("tipo_bem") or snapshot.get("asset_type")) for group in groups}

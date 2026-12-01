@@ -811,7 +811,7 @@ function captureRenderedFinancialStudyAudit(target, items = []) {
   const reserveSources = [...new Set(items.map((item) => item.fundo_reserva_ano != null ? "Motor 360:fundo_reserva_ano" : "estimado:fundo reserva × 12 ÷ prazo"))];
   if (values["quadro_resumo.taxa_adm_ano"]) { values["quadro_resumo.taxa_adm_ano"].source = annualSources.join("; "); values["quadro_resumo.taxa_adm_ano"].status = annualSources.some((source) => source.includes("estimado")) ? "ESTIMADO" : "EXTRAÍDO"; }
   if (values["quadro_resumo.fundo_reserva_ano"]) { values["quadro_resumo.fundo_reserva_ano"].source = reserveSources.join("; "); values["quadro_resumo.fundo_reserva_ano"].status = reserveSources.some((source) => source.includes("estimado")) ? "ESTIMADO" : "EXTRAÍDO"; }
-  financialStudyAuditRuntime = { ...values, ...financialStudyAuditRuntime };
+  financialStudyAuditRuntime = { ...financialStudyAuditRuntime, ...values };
   return values;
 }
 
@@ -1531,7 +1531,6 @@ function renderFinancialStudyContracting() {
   if (!target) return;
   const allSelectedItems = selectedMotor360Items();
   const items = activeStudyItems();
-  financialStudyAuditRuntime = {};
   if (!items.length) {
     target.innerHTML = allSelectedItems.some((item) => motor360QuotaReview.has(motor360GroupKey(item)))
       ? '<div class="motor360-quota-review-alert" role="alert"><strong>Quantidades pendentes de revisão</strong><span>Os grupos migrados estão fora da contratação até que as quantidades por cenário sejam confirmadas no Motor 360.</span></div>'

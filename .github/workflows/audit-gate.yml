@@ -1,0 +1,32 @@
+name: Template audit gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  audit-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt pytest playwright
+      - name: Install Chromium
+        run: playwright install --with-deps chromium
+      - name: Syntax and build
+        run: |
+          node --check backend/static/js/app.js
+          npm ci
+          npm run build:editor
+      - name: Executable template audit
+        env:
+          REQUIRE_AUDIT_BROWSER: "1"
+          CHROME_BIN: /home/runner/.cache/ms-playwright/chromium-*/chrome-linux/chrome
+        run: pytest -q tests/test_template_audit_real_values.py

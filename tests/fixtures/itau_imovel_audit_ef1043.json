@@ -1,0 +1,36 @@
+{
+  "fixture_metadata": {
+    "name": "itau-imovel-audit-ef1043-v1",
+    "source_study_id": "EF-1043122026-1CC89E8682",
+    "purpose": "Reprodução anonimizada do estudo Itaú Imóveis aprovado em 01/12/2026 com o commit e5b4a26, mais uma variante com duas cotas no mesmo cenário e lances manuais diferentes.",
+    "anonymization": "Cliente removido. Grupos, taxas, fundo, prazos, créditos e lances são os do snapshot real. Perfis e histórico de 12 meses são sintéticos (não constam do snapshot de contratos).",
+    "expected_real_totals": {
+      "carta_credito": 2049308.00, "credito_liquido": 1783790.00, "lance_embutido": 265518.00,
+      "lance_manual": 950000.00, "lance_total": 1215518.00, "parcela_inicial": 14199.93,
+      "taxa_adm_valor": 307396.20, "prazo_medio": 169, "sorteio_prazo": 168,
+      "parcela_pos_por_cota": {"40086|without_embedded|1": 1799.08, "40086|with_embedded|1": 1646.27, "40098|without_embedded|1": 2980.26, "40098|with_embedded|1": 526.24},
+      "saldo_por_cota": {"40086|without_embedded|1": 684520.20, "40086|with_embedded|1": 684520.20, "40098|without_embedded|1": 677649.96, "40098|with_embedded|1": 351000.00}
+    }
+  },
+  "items": [
+    {"grupo": "40086", "administradora": "ITAÚ", "tipo_bem": "Imóvel", "taxa_adm": 0.15, "fundo_reserva": 0.02, "prazo_restante": 168, "percentual_lance_embutido": 0.30, "credito_minimo": 0, "credito_maximo": 0},
+    {"grupo": "40098", "administradora": "ITAÚ", "tipo_bem": "Imóvel", "taxa_adm": 0.15, "fundo_reserva": 0.02, "prazo_restante": 170, "percentual_lance_embutido": 0.30, "credito_minimo": 0, "credito_maximo": 0}
+  ],
+  "profiles": [
+    {"id": "conservative", "percentual_referencia": 0.55},
+    {"id": "moderate", "percentual_referencia": 0.60},
+    {"id": "aggressive", "percentual_referencia": 0.65},
+    {"id": "super_aggressive", "percentual_referencia": 0.70}
+  ],
+  "history_bids": [0.52, 0.58, 0.61, 0.66, 0.54, 0.63, 0.69, 0.57, 0.62, 0.71, 0.59, 0.64],
+  "selections": {
+    "real_ef1043": {
+      "40086": {"quotas": {"without_embedded": 1, "with_embedded": 1}, "credits": {"without_embedded": 585060, "with_embedded": 585060}, "bids": {"without_embedded": [380000], "with_embedded": [230000]}},
+      "40098": {"quotas": {"without_embedded": 1, "with_embedded": 1}, "credits": {"without_embedded": 579188, "with_embedded": 300000}, "bids": {"without_embedded": [170000], "with_embedded": [170000]}}
+    },
+    "two_quotas_same_scenario": {
+      "40086": {"quotas": {"without_embedded": 2, "with_embedded": 0}, "credits": {"without_embedded": 585060, "with_embedded": null}, "bids": {"without_embedded": [380000, 120000], "with_embedded": []}},
+      "40098": {"quotas": {"without_embedded": 0, "with_embedded": 1}, "credits": {"without_embedded": null, "with_embedded": 300000}, "bids": {"without_embedded": [], "with_embedded": [170000]}}
+    }
+  }
+}

@@ -403,9 +403,7 @@ def latest_financial_study(request: Request, administrator: str = Query(default=
         wanted_admin, wanted_type, wanted_template, wanted_status, wanted_require_audit = cache_key
         if wanted_template:
             candidates = [item for item in candidates if str((item.get("snapshot") or {}).get("template_id") or "").strip().casefold() == wanted_template]
-        result = financial_studies.select_latest_snapshot_study(candidates, administrator=wanted_admin, asset_type=wanted_type, status=wanted_status)
-        if wanted_require_audit and result and not (result.get("snapshot") or {}).get("audit_values"):
-            result = None
+        result = financial_studies.select_latest_snapshot_study(candidates, administrator=wanted_admin, asset_type=wanted_type, status=wanted_status, require_audit=wanted_require_audit)
         if result:
             result = financial_studies.get_study(result["id"])
         _LATEST_STUDY_CACHE[cache_key] = (now, result)
