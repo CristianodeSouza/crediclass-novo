@@ -772,17 +772,20 @@ function auditNumeric(value) {
   return value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
 }
 
-function registerRenderedAuditValue(key, display, value, inputs = {}, source = "Estudo Financeiro", formula = "Valor exibido pelo Estudo Financeiro", unit = "", scope = "") {
+function registerRenderedAuditValue(key, display, value, inputs = {}, source = "Estudo Financeiro", formula = "Valor exibido pelo Estudo Financeiro", unit = "", scope = "", metadata = {}) {
   financialStudyAuditRuntime[key] = {
+    key,
     value: auditNumeric(value) ?? String(value ?? ""),
     display: String(display ?? "").trim(),
     inputs,
     source,
     formula,
+    formula_applied: metadata.formula_applied || formula,
     unit,
     scope,
     status: String(source).toLowerCase().includes("estimado") ? "ESTIMADO" : String(source).toLowerCase().includes("operador") ? "INFORMADO PELO OPERADOR" : String(source).toLowerCase().includes("calculado") ? "CALCULADO" : "EXTRAÍDO DO MOTOR",
     registry_version: "1.2",
+    ...metadata,
   };
 }
 
@@ -1044,6 +1047,12 @@ async function approveCurrentFinancialStudy({ automatic = false } = {}) {
       rateInput.replaceWith(staticRate);
     }
     const documentHtml = documentCopy.outerHTML;
+    const health = await apiGet("/health");
+    const loadedCommit = String(investorState.buildIdentity?.commit || "").trim();
+    const serverCommit = String(health?.commit || "").trim();
+    if (!loadedCommit || !serverCommit || loadedCommit !== serverCommit) {
+      throw new Error("Esta página está com uma versão antiga do sistema. Recarregue (Ctrl+F5) antes de aprovar.");
+    }
     const fingerprint = JSON.stringify(snapshot) + documentHtml;
     if (!financialStudyApprovalState.pendingKey || financialStudyApprovalState.pendingFingerprint !== fingerprint) {
       financialStudyApprovalState.pendingKey = crypto.randomUUID();
@@ -8409,8 +8418,9 @@ async function loadLatestItauStudyAudit() {
     values[14][1] = auditFor("quadro_resumo.fundo_reserva_ano", values[14][1]);
     values[15][1] = auditFor("quadro_resumo.fundo_reserva_total", values[15][1]);
     const contractRows = contracts.map((contract) => `<tr><th>${escapeHtml(`${contract.group || "Grupo -"} · ${contract.scenario === "with_embedded" ? "Com embutido" : "Sem embutido"} · Cota ${contract.contract_index || "-"}`)}</th><td>${money(contract.contracted_credit)}</td><td>${money(contract.liquid_credit)}</td><td>${money(contract.embedded_bid)}</td><td>${money(contract.own_bid)}</td><td>${money(contract.total_bid)}</td><td>${money(contract.initial_installment)}</td><td>${money(contract.post_contemplation_installment)}</td></tr>`).join("");
-    const auditRows = STUDY_FIELD_REGISTRY.map(([key, label, origin, formula, unit, scope, fn]) => { const audit = auditValues[key]; if (!audit) return `<tr><th>${escapeHtml(label)}</th><td colspan="6">Não registrado neste snapshot (estudo anterior à auditoria detalhada).</td></tr>`; const inputs = Object.entries(audit.inputs || {}).map(([name, value]) => `${name}: ${Array.isArray(value) ? value.join(" + ") : value}`).join("; "); return `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(audit.display || "Não informado")}</td><td><code>${escapeHtml(audit.source || origin)}</code></td><td>${escapeHtml(`${audit.formula || formula}${inputs ? ` · Dados: ${inputs}` : ""}`)}</td><td><code>${escapeHtml(fn)}</code></td><td>${escapeHtml(`${unit} · ${scope}`)}</td><td>${audit.source?.includes("estimado") ? "ESTIMADO" : "EXTRAÍDO/CALCULADO"}</td></tr>`; }).join("");
-    const auditTable = `<h4 class="study-template-example-heading">Auditoria dos valores reais do último estudo</h4><p class="study-template-example-note">Os valores abaixo vêm do snapshot imutável da aprovação. A demonstração usa os operandos reais salvos; valores estimados são identificados.</p><div class="table-responsive"><table class="table study-template-variable-table"><thead><tr><th>Valor no estudo</th><th>Resultado real</th><th>Origem</th><th>Dados e cálculo</th><th>Função</th><th>Unidade / escopo</th><th>Status</th></tr></thead><tbody>${auditRows}</tbody></table></div>`;
+    const auditRows = STUDY_FIELD_REGISTRY.map(([key, label, origin, formula, unit, scope, fn]) => { const audit = auditValues[key]; if (!audit) return `<tr><th>${escapeHtml(label)}</th><td colspan="6"><strong>ERRO DO SNAPSHOT:</strong> chave ausente neste estudo auditável.</td></tr>`; const inputs = Object.entries(audit.inputs || {}).map(([name, value]) => `${name}: ${Array.isArray(value) ? value.join(" + ") : value}`).join("; "); return `<tr data-audit-id="${escapeHtml(key)}"><th>${escapeHtml(label)}</th><td>${escapeHtml(audit.display || "Não informado")}</td><td><code>${escapeHtml(audit.source || origin)}</code></td><td>${escapeHtml(`${audit.formula_applied || audit.formula || formula}${inputs ? ` · Dados: ${inputs}` : ""}`)}</td><td><code>${escapeHtml(audit.functionName || fn)}</code></td><td>${escapeHtml(`${audit.unit || unit} · ${audit.scope || scope}`)}</td><td>${escapeHtml(audit.status || "NÃO INFORMADO")}</td></tr>`; }).join("");
+    const extraAuditRows = Object.entries(auditValues).filter(([key]) => !STUDY_FIELD_REGISTRY.some(([registered]) => registered === key)).map(([key, audit]) => `<tr data-audit-id="${escapeHtml(key)}"><th>${escapeHtml(key)}</th><td>${escapeHtml(audit.display || "Não informado")}</td><td><code>${escapeHtml(audit.source || "Não informado")}</code></td><td>${escapeHtml(audit.formula_applied || audit.formula || "Não informado")}</td><td><code>${escapeHtml(audit.functionName || "Não informado")}</code></td><td>${escapeHtml(`${audit.unit || ""} · ${audit.scope || ""}`)}</td><td>${escapeHtml(audit.status || "NÃO INFORMADO")}</td></tr>`).join("");
+    const auditTable = `<h4 class="study-template-example-heading">Auditoria dos valores reais do último estudo</h4><p class="study-template-example-note">Os valores abaixo vêm do snapshot imutável da aprovação. A demonstração usa os operandos reais salvos; valores estimados são identificados.</p><div class="table-responsive"><table class="table study-template-variable-table"><thead><tr><th>Valor no estudo</th><th>Resultado real</th><th>Origem</th><th>Dados e cálculo</th><th>Função</th><th>Unidade / escopo</th><th>Status</th></tr></thead><tbody>${auditRows}${extraAuditRows}</tbody></table></div>`;
     target.innerHTML = `<div class="details-grid study-template-latest-summary">${values.map(([label, value]) => detailField(label, value)).join("")}</div>${auditTable}<h4 class="study-template-example-heading">Contratos e composição real do estudo</h4><div class="table-responsive"><table class="table study-template-example-table"><thead><tr><th>Contrato</th><th>Carta contratada</th><th>Crédito líquido</th><th>Embutido</th><th>Manual</th><th>Total</th><th>Parcela inicial</th><th>Parcela pós-contemplação</th></tr></thead><tbody>${contractRows || '<tr><td colspan="8">Nenhum contrato detalhado no snapshot.</td></tr>'}</tbody></table></div><p class="study-template-example-note">Este bloco é uma amostra real do último estudo aprovado localizado no Histórico. Ele não recalcula os valores; apenas exibe o snapshot persistido na aprovação.</p>`;
   } catch (error) {
     target.innerHTML = `<p class="study-template-empty">Não foi possível carregar o último estudo Itaú Imóveis: ${escapeHtml(error.message || "erro desconhecido")}.</p>`;
