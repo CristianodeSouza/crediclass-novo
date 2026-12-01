@@ -391,7 +391,7 @@ _LATEST_STUDY_CACHE: dict[tuple[str, str, str, str], tuple[float, dict | None]] 
 
 
 @app.get("/api/financial-studies/latest")
-def latest_financial_study(request: Request, administrator: str = Query(default="", max_length=80), asset_type: str = Query(default="", max_length=80), template_id: str = Query(default="", max_length=120), status: str = Query(default="Aprovado", max_length=40)):
+def latest_financial_study(request: Request, administrator: str = Query(default="", max_length=80), asset_type: str = Query(default="", max_length=80), template_id: str = Query(default="", max_length=120), status: str = Query(default="Aprovado", max_length=40), require_audit: bool = Query(default=False)):
     """Return the latest filtered study using one batched archive read and a short cache."""
     cache_key = (administrator.strip().casefold(), asset_type.strip().casefold(), template_id.strip().casefold(), status.strip().casefold())
     now = time.monotonic()
@@ -404,6 +404,8 @@ def latest_financial_study(request: Request, administrator: str = Query(default=
         if wanted_template:
             candidates = [item for item in candidates if str((item.get("snapshot") or {}).get("template_id") or "").strip().casefold() == wanted_template]
         result = financial_studies.select_latest_snapshot_study(candidates, administrator=wanted_admin, asset_type=wanted_type, status=wanted_status)
+        if require_audit and result and not (result.get("snapshot") or {}).get("audit_values"):
+            result = None
         if result:
             result = financial_studies.get_study(result["id"])
         _LATEST_STUDY_CACHE[cache_key] = (now, result)

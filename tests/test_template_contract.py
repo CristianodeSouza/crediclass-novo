@@ -13,9 +13,10 @@ def test_template_identity_is_resolved_from_selected_groups():
 
 
 def test_latest_audit_uses_filtered_backend_endpoint():
-    assert '/financial-studies/latest?template_id=financial-study-itau-imovel-v1&status=Aprovado' in APP_JS
+    assert '/financial-studies/latest?template_id=financial-study-itau-imovel-v1&status=Aprovado&require_audit=true' in APP_JS
     assert 'select_latest_snapshot_study' in MAIN_PY
     assert 'template_id: str' in MAIN_PY
+    assert 'require_audit: bool' in MAIN_PY
 
 
 def test_reserve_and_term_fallbacks_are_documented_in_code():

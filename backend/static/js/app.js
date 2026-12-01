@@ -768,29 +768,47 @@ const STUDY_FIELD_REGISTRY = [
 
 let financialStudyAuditRuntime = {};
 
+function auditNumeric(value) {
+  return value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
+}
+
+function registerRenderedAuditValue(key, display, value, inputs = {}, source = "Estudo Financeiro", formula = "Valor exibido pelo Estudo Financeiro", unit = "", scope = "") {
+  financialStudyAuditRuntime[key] = {
+    value: auditNumeric(value) ?? String(value ?? ""),
+    display: String(display ?? "").trim(),
+    inputs,
+    source,
+    formula,
+    unit,
+    scope,
+    status: String(source).toLowerCase().includes("estimado") ? "ESTIMADO" : String(source).toLowerCase().includes("operador") ? "INFORMADO PELO OPERADOR" : String(source).toLowerCase().includes("calculado") ? "CALCULADO" : "EXTRAÍDO DO MOTOR",
+    registry_version: "1.2",
+  };
+}
+
 function captureRenderedFinancialStudyAudit(target, items = []) {
   const values = {};
   target.querySelectorAll("[data-audit-key]").forEach((node) => {
     const key = node.dataset.auditKey;
     const definition = STUDY_FIELD_REGISTRY.find(([entryKey]) => entryKey === key);
     values[key] = {
-      value: node.textContent.trim(),
+      value: auditNumeric(node.dataset.auditValue) ?? node.textContent.trim(),
       display: node.textContent.trim(),
-      inputs: {},
+      inputs: node.dataset.auditInputs ? JSON.parse(node.dataset.auditInputs) : {},
       source: definition?.[2] || "Estudo Financeiro",
       formula: definition?.[3] || "Valor exibido pelo Estudo Financeiro",
       unit: definition?.[4] || "",
       scope: definition?.[5] || "",
       functionName: definition?.[6] || "",
-      status: /taxa ADM ao ano|fundo de reserva ao ano/i.test(definition?.[1] || "") ? "ESTIMADO OU EXTRAÍDO — consultar origem do grupo" : "EXTRAÍDO/CALCULADO",
-      registry_version: "1.1",
+      status: node.dataset.auditStatus || "EXTRAÍDO DO MOTOR",
+      registry_version: "1.2",
     };
   });
   const annualSources = [...new Set(items.map((item) => financialStudyAnnualRate(item).source).filter(Boolean))];
   const reserveSources = [...new Set(items.map((item) => item.fundo_reserva_ano != null ? "Motor 360:fundo_reserva_ano" : "estimado:fundo reserva × 12 ÷ prazo"))];
   if (values["quadro_resumo.taxa_adm_ano"]) { values["quadro_resumo.taxa_adm_ano"].source = annualSources.join("; "); values["quadro_resumo.taxa_adm_ano"].status = annualSources.some((source) => source.includes("estimado")) ? "ESTIMADO" : "EXTRAÍDO"; }
   if (values["quadro_resumo.fundo_reserva_ano"]) { values["quadro_resumo.fundo_reserva_ano"].source = reserveSources.join("; "); values["quadro_resumo.fundo_reserva_ano"].status = reserveSources.some((source) => source.includes("estimado")) ? "ESTIMADO" : "EXTRAÍDO"; }
-  financialStudyAuditRuntime = values;
+  financialStudyAuditRuntime = { ...values, ...financialStudyAuditRuntime };
   return values;
 }
 
@@ -1504,6 +1522,7 @@ function renderFinancialStudyContracting() {
   if (!target) return;
   const allSelectedItems = selectedMotor360Items();
   const items = activeStudyItems();
+  financialStudyAuditRuntime = {};
   if (!items.length) {
     target.innerHTML = allSelectedItems.some((item) => motor360QuotaReview.has(motor360GroupKey(item)))
       ? '<div class="motor360-quota-review-alert" role="alert"><strong>Quantidades pendentes de revisão</strong><span>Os grupos migrados estão fora da contratação até que as quantidades por cenário sejam confirmadas no Motor 360.</span></div>'
@@ -1972,7 +1991,7 @@ function renderFinancialStudySummary() {
       const quotaCount = Math.max(1, Number(entry.quotas || 1));
       const perQuota = (field) => entry[field] === null || entry[field] === undefined ? null : Number(entry[field]) / quotaCount;
       const term = financialStudyRemainingTerm(entry.item, entry.scenario);
-      return Array.from({ length: quotaCount }, (_, index) => { const ownBid = Number(entry.manualBids?.[index] ?? entry.ownBidPerQuota ?? 0); const embeddedBid = perQuota("embedded"); const balance = perQuota("balance"); const initialInstallment = perQuota("installment"); const installmentAfter = term > 1 && balance != null && initialInstallment != null ? calculatePostContemplationInstallment(balance, initialInstallment, ownBid + embeddedBid, term) : null; return `<tr><th scope="row" data-label="Cota"><span class="financial-study-motor-value">${escapeHtml(groupLabel)}</span><small>Cota ${index + 1} de ${quotaCount}</small></th><td data-label="Carta contratada">${formatMoney(perQuota("contractedCredit"))}</td><td data-label="Crédito líquido">${formatMoney(perQuota("credit"))}</td><td data-label="Parcela inicial">${formatMoney(initialInstallment)}</td><td data-label="Parcela pós-contemplação" data-audit-key="quadro_resumo.cota.parcela_pos">${formatMoney(installmentAfter)}</td><td data-label="Lance manual">${formatMoney(ownBid)}</td><td data-label="Lance embutido">${formatMoney(embeddedBid)}</td><td data-label="Lance total">${formatMoney(ownBid + embeddedBid)}</td><td data-label="Saldo devedor antes do lance" data-audit-key="quadro_resumo.cota.saldo_devedor">${formatMoney(balance)}</td><td data-label="Prazo">${Number.isFinite(term) && term > 0 ? `${term} meses` : "Não informado"}</td></tr>`; });
+      return Array.from({ length: quotaCount }, (_, index) => { const ownBid = Number(entry.manualBids?.[index] ?? entry.ownBidPerQuota ?? 0); const embeddedBid = perQuota("embedded"); const balance = perQuota("balance"); const initialInstallment = perQuota("installment"); const installmentAfter = term > 1 && balance != null && initialInstallment != null ? calculatePostContemplationInstallment(balance, initialInstallment, ownBid + embeddedBid, term) : null; const quotaKey = `${String(entry.item.grupo || entry.item.grupo_id || "grupo").replace(/[^a-zA-Z0-9_-]/g, "_")}.${scenarioId}.${index + 1}`; registerRenderedAuditValue(`quadro_resumo.cota.${quotaKey}.parcela_pos`, formatMoney(installmentAfter), installmentAfter, { grupo: entry.item.grupo || entry.item.grupo_id, cenario: scenarioId, cota: index + 1, saldo: balance, parcela_inicial: initialInstallment, lance_manual: ownBid, lance_embutido: embeddedBid, prazo: term }, "Calculado: calculatePostContemplationInstallment", "(saldo − parcela inicial − lance total) ÷ (prazo − 1)", "R$", "cota"); registerRenderedAuditValue(`quadro_resumo.cota.${quotaKey}.saldo_devedor`, formatMoney(balance), balance, { grupo: entry.item.grupo || entry.item.grupo_id, cenario: scenarioId, cota: index + 1 }, "Motor 360: scenario.saldo_devedor", "valor extraído do cenário", "R$", "cota"); return `<tr><th scope="row" data-label="Cota"><span class="financial-study-motor-value">${escapeHtml(groupLabel)}</span><small>Cota ${index + 1} de ${quotaCount}</small></th><td data-label="Carta contratada">${formatMoney(perQuota("contractedCredit"))}</td><td data-label="Crédito líquido">${formatMoney(perQuota("credit"))}</td><td data-label="Parcela inicial">${formatMoney(initialInstallment)}</td><td data-label="Parcela pós-contemplação" data-audit-key="quadro_resumo.cota.${quotaKey}.parcela_pos" data-audit-value="${installmentAfter ?? ""}">${formatMoney(installmentAfter)}</td><td data-label="Lance manual">${formatMoney(ownBid)}</td><td data-label="Lance embutido">${formatMoney(embeddedBid)}</td><td data-label="Lance total">${formatMoney(ownBid + embeddedBid)}</td><td data-label="Saldo devedor antes do lance" data-audit-key="quadro_resumo.cota.${quotaKey}.saldo_devedor" data-audit-value="${balance ?? ""}">${formatMoney(balance)}</td><td data-label="Prazo">${Number.isFinite(term) && term > 0 ? `${term} meses` : "Não informado"}</td></tr>`; });
     }).join("");
     const quotaDetails = `<div class="financial-study-part4-quota-details"><h4>Discriminação pormenorizada das cotas</h4><div class="financial-study-part4-table-wrap" role="region" aria-label="Cotas contratadas do cenário ${scenarioLabel}" tabindex="0"><table class="financial-study-part4-table financial-study-part4-quota-table"><thead><tr><th scope="col">Cota / grupo</th><th scope="col">Carta contratada</th><th scope="col">Crédito líquido</th><th scope="col">Parcela inicial</th><th scope="col">Parcela pós-contemplação</th><th scope="col">Lance manual</th><th scope="col">Lance embutido</th><th scope="col">Lance total</th><th scope="col">Saldo devedor antes do lance</th><th scope="col">Prazo</th></tr></thead><tbody>${quotaRows || '<tr><td colspan="10">Nenhuma cota contratada neste cenário.</td></tr>'}</tbody></table></div></div>`;
     const lotteryRow = scenarioId === "without_embedded"
@@ -2003,7 +2022,7 @@ function renderFinancialStudySummary() {
   const consolidatedReserveTotal = weightedRate(consolidatedEntries, "fundo_reserva");
   const percentLabel = (value) => value == null ? "Não informado" : formatPercent(value);
   const consolidatedQuotaCount = consolidatedEntries.reduce((count, entry) => count + entry.quotas, 0);
-  const summaryMetric = (label, value, className = "") => { const plain = String(label).replace(/<[^>]+>/g, "").trim(); const key = { "Carta de Crédito": "quadro_resumo.carta_credito", "Parcelassem seguro": "quadro_resumo.parcela_inicial", "PrazoMeses": "quadro_resumo.prazo", "Taxa AdministrativaAo Ano": "quadro_resumo.taxa_adm_ano", "Fundo de ReservaAo Ano": "quadro_resumo.fundo_reserva_ano", "Taxa AdministrativaTotal": "quadro_resumo.taxa_adm_total", "Fundo de ReservaTotal": "quadro_resumo.fundo_reserva_total", "Taxa administrativa total": "quadro_resumo.taxa_adm_valor" }[plain.replace(/\s+/g, "")]; return `<div class="financial-study-part4-standard-metric ${className}"><span>${label}</span><strong${key ? ` data-audit-key="${key}"` : ""}>${value}</strong></div>`; };
+  const summaryMetric = (label, value, className = "") => { const plain = String(label).replace(/<[^>]+>/g, "").trim(); const key = { "Carta de Crédito": "quadro_resumo.carta_credito", "Parcelassem seguro": "quadro_resumo.parcela_inicial", "PrazoMeses": "quadro_resumo.prazo", "Taxa AdministrativaAo Ano": "quadro_resumo.taxa_adm_ano", "Fundo de ReservaAo Ano": "quadro_resumo.fundo_reserva_ano", "Taxa AdministrativaTotal": "quadro_resumo.taxa_adm_total", "Fundo de ReservaTotal": "quadro_resumo.fundo_reserva_total", "Taxa administrativa total": "quadro_resumo.taxa_adm_valor" }[plain.replace(/\s+/g, "")]; const raw = { "quadro_resumo.carta_credito": consolidatedSum("contractedCredit"), "quadro_resumo.parcela_inicial": consolidatedSum("installment"), "quadro_resumo.prazo": consolidatedTerm, "quadro_resumo.taxa_adm_ano": consolidatedAdminAnnual, "quadro_resumo.fundo_reserva_ano": consolidatedReserveAnnual, "quadro_resumo.taxa_adm_total": consolidatedAdminTotal, "quadro_resumo.fundo_reserva_total": consolidatedReserveTotal, "quadro_resumo.taxa_adm_valor": totalCharges }[key]; if (key) registerRenderedAuditValue(key, value, raw, { entries: consolidatedEntries.map((entry) => ({ group: entry.item.grupo || entry.item.grupo_id, quotas: entry.quotas, value: entry[key.includes("prazo") ? "item" : key.includes("taxa") ? "item" : key.includes("fundo") ? "item" : key.includes("carta") ? "grossCreditPerQuota" : "installment"] })) }, key.includes("ano") && [...new Set(consolidatedEntries.map((entry) => financialStudyAnnualRate(entry.item).source))].some((source) => source.includes("estimado")) ? "estimado:taxa total × 12 ÷ prazo" : key.includes("fundo") && [...new Set(consolidatedEntries.map((entry) => entry.item.fundo_reserva_ano == null ? "estimado:fundo reserva × 12 ÷ prazo" : "Motor 360:fundo_reserva_ano"))].some((source) => source.includes("estimado")) ? "estimado:fundo reserva × 12 ÷ prazo" : key.includes("taxa") || key.includes("fundo") ? "Motor 360" : "Motor 360", key.includes("prazo") ? "média ponderada por cotas" : key.includes("ano") ? "média ponderada pelo crédito contratado" : "valor consolidado", STUDY_FIELD_REGISTRY.find(([entryKey]) => entryKey === key)?.[4] || "", STUDY_FIELD_REGISTRY.find(([entryKey]) => entryKey === key)?.[5] || ""); return `<div class="financial-study-part4-standard-metric ${className}"><span>${label}</span><strong${key ? ` data-audit-key="${key}" data-audit-value="${raw ?? ""}"` : ""}>${value}</strong></div>`; };
   const standardSimulation = () => {
     const entries = consolidatedEntries;
     if (!entries.length) return "";
@@ -8347,7 +8366,7 @@ async function loadLatestItauStudyAudit() {
   if (!target || studyTemplateLatestStudyLoaded) return;
   studyTemplateLatestStudyLoaded = true;
   try {
-    const response = await apiGet("/financial-studies/latest?template_id=financial-study-itau-imovel-v1&status=Aprovado");
+    const response = await apiGet("/financial-studies/latest?template_id=financial-study-itau-imovel-v1&status=Aprovado&require_audit=true");
     const study = response.study;
     if (!study) {
       target.innerHTML = '<p class="study-template-empty">Nenhum estudo aprovado exclusivamente para Itaú Imóveis foi encontrado no histórico consultado.</p>';
@@ -8379,6 +8398,16 @@ async function loadLatestItauStudyAudit() {
       ["Fundo de reserva ao ano · média ponderada", pct(weighted("reserveAnnual"))],
       ["Fundo de reserva total · média ponderada", pct(weighted("reserveTotal"))],
     ];
+    const auditFor = (key, fallback) => auditValues[key]?.display || fallback;
+    values[5][1] = auditFor("quadro_resumo.carta_credito", values[5][1]);
+    values[6][1] = auditFor("quadro_resumo.credito_liquido", values[6][1]);
+    values[7][1] = auditFor("quadro_resumo.lance_embutido", values[7][1]);
+    values[8][1] = auditFor("quadro_resumo.lance_manual", values[8][1]);
+    values[9][1] = auditFor("quadro_resumo.lance_total", values[9][1]);
+    values[11][1] = auditFor("quadro_resumo.taxa_adm_ano", values[11][1]);
+    values[13][1] = auditFor("quadro_resumo.taxa_adm_total", values[13][1]);
+    values[14][1] = auditFor("quadro_resumo.fundo_reserva_ano", values[14][1]);
+    values[15][1] = auditFor("quadro_resumo.fundo_reserva_total", values[15][1]);
     const contractRows = contracts.map((contract) => `<tr><th>${escapeHtml(`${contract.group || "Grupo -"} · ${contract.scenario === "with_embedded" ? "Com embutido" : "Sem embutido"} · Cota ${contract.contract_index || "-"}`)}</th><td>${money(contract.contracted_credit)}</td><td>${money(contract.liquid_credit)}</td><td>${money(contract.embedded_bid)}</td><td>${money(contract.own_bid)}</td><td>${money(contract.total_bid)}</td><td>${money(contract.initial_installment)}</td><td>${money(contract.post_contemplation_installment)}</td></tr>`).join("");
     const auditRows = STUDY_FIELD_REGISTRY.map(([key, label, origin, formula, unit, scope, fn]) => { const audit = auditValues[key]; if (!audit) return `<tr><th>${escapeHtml(label)}</th><td colspan="6">Não registrado neste snapshot (estudo anterior à auditoria detalhada).</td></tr>`; const inputs = Object.entries(audit.inputs || {}).map(([name, value]) => `${name}: ${Array.isArray(value) ? value.join(" + ") : value}`).join("; "); return `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(audit.display || "Não informado")}</td><td><code>${escapeHtml(audit.source || origin)}</code></td><td>${escapeHtml(`${audit.formula || formula}${inputs ? ` · Dados: ${inputs}` : ""}`)}</td><td><code>${escapeHtml(fn)}</code></td><td>${escapeHtml(`${unit} · ${scope}`)}</td><td>${audit.source?.includes("estimado") ? "ESTIMADO" : "EXTRAÍDO/CALCULADO"}</td></tr>`; }).join("");
     const auditTable = `<h4 class="study-template-example-heading">Auditoria dos valores reais do último estudo</h4><p class="study-template-example-note">Os valores abaixo vêm do snapshot imutável da aprovação. A demonstração usa os operandos reais salvos; valores estimados são identificados.</p><div class="table-responsive"><table class="table study-template-variable-table"><thead><tr><th>Valor no estudo</th><th>Resultado real</th><th>Origem</th><th>Dados e cálculo</th><th>Função</th><th>Unidade / escopo</th><th>Status</th></tr></thead><tbody>${auditRows}</tbody></table></div>`;
