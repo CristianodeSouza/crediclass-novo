@@ -843,7 +843,7 @@ function buildFinancialStudyAuditValues(items) {
 
   }
 */
-function financialStudyApprovalSnapshot(items, investmentSimulation = null) {
+function financialStudyApprovalSnapshot(items, investmentSimulation = null, auditValues = financialStudyAuditRuntime) {
   const client = motor360ClientProfile();
   const profile = collectClientProfile?.() || {};
   const template = resolveStudyTemplateIdentity(items);
@@ -862,7 +862,7 @@ function financialStudyApprovalSnapshot(items, investmentSimulation = null) {
     lineage: financialStudyRevisionState.sourceStudyId ? { source_study_id: financialStudyRevisionState.sourceStudyId, revision_number: 1, created_from_history: true, draft_id: financialStudyRevisionState.draftId, refreshed_at: financialStudyRevisionState.refreshedAt } : null,
     study_contract_rule: "Cada cota selecionada representa um contrato independente; cotas com e sem embutido podem ser consolidadas quando selecionadas.",
     ...template,
-    audit_values: financialStudyAuditRuntime,
+    audit_values: auditValues,
     study_steps: [
       "introducao", "simulacao_investimento", "melhores_consorcios", "quadro_resumo",
       "especialistas", "beneficios", "contratacao", "estrategias_contemplacao",
@@ -1035,7 +1035,9 @@ async function approveCurrentFinancialStudy({ automatic = false } = {}) {
     if (!documentNode) throw new Error("Não foi possível preparar o documento do estudo.");
     window.prepareFinancialStudyMobileViews?.(documentNode);
     const investmentSimulation = renderFinancialStudyInvestment();
-    const snapshot = financialStudyApprovalSnapshot(items, investmentSimulation);
+    const auditValues = renderFinancialStudySummary();
+    if (!auditValues || !Object.keys(auditValues).length) throw new Error("Não foi possível gerar a auditoria dos valores exibidos. Aprovação bloqueada.");
+    const snapshot = financialStudyApprovalSnapshot(items, investmentSimulation, auditValues);
     const documentCopy = documentNode.cloneNode(true);
     const rateInput = documentCopy.querySelector("#financialStudyPart2AnnualRate");
     if (rateInput) {
@@ -1871,6 +1873,7 @@ function renderFinancialStudyAdhesionDates() {
 }
 
 function renderFinancialStudySummary() {
+  financialStudyAuditRuntime = {};
   const target = document.getElementById("financialStudyPart4Content");
   if (!target) return;
   const selectedItems = [...new Map(selectedMotor360Items().map((item) => [motor360GroupKey(item), item])).values()];
@@ -2140,6 +2143,7 @@ function renderFinancialStudySummary() {
       strategy.querySelector("p").textContent = `-> Sorteio + Lance Livre ${label} (referência histórica consolidada: ${Number.isFinite(count) ? count : "não informada"} ${Number.isFinite(count) ? noun : "nos últimos meses válidos"}).`;
     }
   });
+  return { ...financialStudyAuditRuntime };
 }
 
 function clearRetiredFinancialStudyState() {
