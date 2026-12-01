@@ -20,6 +20,8 @@ jobs:
         run: pip install -r requirements.txt pytest playwright
       - name: Install Chromium
         run: playwright install --with-deps chromium
+      - name: Locate Chromium
+        run: echo "CHROME_BIN=$(find "$HOME/.cache/ms-playwright" -type f -path '*/chrome-linux/chrome' | head -n 1)" >> "$GITHUB_ENV"
       - name: Syntax and build
         run: |
           node --check backend/static/js/app.js
@@ -28,5 +30,4 @@ jobs:
       - name: Executable template audit
         env:
           REQUIRE_AUDIT_BROWSER: "1"
-          CHROME_BIN: /home/runner/.cache/ms-playwright/chromium-*/chrome-linux/chrome
         run: pytest -q tests/test_template_audit_real_values.py
