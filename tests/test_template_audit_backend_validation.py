@@ -6,7 +6,7 @@ from backend.main import _validate_template_audit_snapshot
 
 BASE_KEYS = [
     "carta_credito", "credito_liquido", "lance_embutido", "lance_manual",
-    "lance_total", "parcela_inicial", "prazo_medio", "taxa_adm_ano",
+    "lance_total", "parcela_inicial", "prazo_min", "prazo_max", "taxa_adm_ano",
     "taxa_adm_total", "taxa_adm_valor", "fundo_reserva_ano",
     "fundo_reserva_total", "prazo_sorteio_geral",
 ]
