@@ -18,7 +18,9 @@ jobs:
       - name: Install backend dependencies
         run: pip install -r requirements.txt pytest
       - name: Backend audit validation and latest selection
-        run: pytest -q tests/test_template_audit_backend_validation.py tests/test_latest_study_filter.py
+        run: |
+          pytest -q tests/test_template_audit_backend_validation.py tests/test_latest_study_filter.py
+          pytest -q -m backend tests/test_template_audit_real_values.py
 
   frontend-unit:
     runs-on: ubuntu-latest
@@ -77,4 +79,12 @@ jobs:
           python -m pip install -r requirements.txt pytest
           python -m playwright install --with-deps chromium
       - name: Report future slice failures
-        run: pytest -q -m "not slice_a" tests/test_template_audit_real_values.py
+        run: |
+          pytest -q -m "not slice_a" --junitxml=artifacts/e2e.xml tests/test_template_audit_real_values.py || true
+          python tests/check_e2e_failure_baseline.py artifacts/e2e.xml tests/e2e_failure_baseline.json
+      - name: Upload E2E report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-future-report
+          path: artifacts/e2e.xml
