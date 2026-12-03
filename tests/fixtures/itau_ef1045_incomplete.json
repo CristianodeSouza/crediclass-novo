@@ -1,0 +1,15 @@
+{
+  "id": "EF-1045122026-F71B597A07",
+  "approved_at": "2026-12-02T10:41:00-03:00",
+  "status": "Aprovado",
+  "snapshot": {
+    "template_id": "financial-study-itau-imovel-v1",
+    "asset_type": "imovel",
+    "groups": [{"administrator": "ITAÚ", "asset_type": "Imóvel"}],
+    "audit_values": {
+      "quadro_resumo.prazo": {"key": "quadro_resumo.prazo", "value": "169 meses"},
+      "quadro_resumo.lance_embutido": {"key": "quadro_resumo.lance_embutido", "value": "R$ 265.518,00"},
+      "quadro_resumo.lance_manual": {"key": "quadro_resumo.lance_manual", "value": "R$ 950.000,00"}
+    }
+  }
+}

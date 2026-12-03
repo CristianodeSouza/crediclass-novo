@@ -748,28 +748,77 @@ function resolveStudyTemplateIdentity(items) {
   return null;
 }
 
-const STUDY_FIELD_REGISTRY = [
-  ["quadro_resumo.carta_credito", "Carta de Crédito", "selectedCompositionScenarioMetrics().contractedCredit", "Σ crédito contratado por cota", "R$", "consolidado", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.credito_liquido", "Crédito líquido", "selectedCompositionScenarioMetrics().credit", "Σ crédito líquido por cota", "R$", "consolidado", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.lance_embutido", "Lance embutido", "scenario.lance_embutido", "Σ lance embutido por cota", "R$", "cenário", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.lance_manual", "Lance manual", "manualBidValuesFor(item, scenarioId)", "Σ lances informados por cota", "R$", "cenário", "manualBidValuesFor"],
-  ["quadro_resumo.lance_total", "Lance total", "ownBid + embedded", "lance manual + lance embutido", "R$", "cenário", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.parcela_inicial", "Parcela inicial", "scenario.parcela_inicial", "Σ parcela inicial por cota", "R$", "cenário", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.prazo", "Prazo", "financialStudyRemainingTerm(item, scenario)", "média/intervalo dos prazos selecionados", "meses", "grupo/cota", "financialStudyRemainingTerm"],
-  ["quadro_resumo.taxa_adm_ano", "Taxa ADM ao ano", "financialStudyAnnualRate(item)", "taxa ADM total × 12 ÷ prazo quando estimada", "% a.a.", "grupo/consolidado", "financialStudyAnnualRate"],
-  ["quadro_resumo.fundo_reserva_ano", "Fundo de reserva ao ano", "financialStudyReserveAnnualRate(item)", "fundo de reserva total × 12 ÷ prazo quando estimado", "% a.a.", "grupo/consolidado", "financialStudyReserveAnnualRate"],
-  ["quadro_resumo.taxa_adm_total", "Taxa ADM total", "item.taxa_adm", "taxa informada no grupo; média ponderada pelo crédito contratado", "%", "grupo/consolidado", "weightedRate"],
-  ["quadro_resumo.fundo_reserva_total", "Fundo de reserva total", "item.fundo_reserva", "fundo informado no grupo; média ponderada pelo crédito contratado", "%", "grupo/consolidado", "weightedRate"],
-  ["quadro_resumo.taxa_adm_valor", "Taxa administrativa em valor", "chargeTotal(entries, 'taxa_adm')", "Σ crédito contratado × taxa ADM", "R$", "consolidado", "chargeTotal"],
-  ["quadro_resumo.cota.parcela_pos", "Parcela pós-contemplação por cota", "calculatePostContemplationInstallment()", "(saldo − parcela inicial − lance total) ÷ (prazo − 1)", "R$", "cota", "calculatePostContemplationInstallment"],
-  ["quadro_resumo.cota.saldo_devedor", "Saldo devedor antes do lance", "scenario.saldo_devedor", "valor extraído do cenário", "R$", "cota", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.sorteio.prazo", "Prazo do Sorteio Geral", "prazo restante − 1", "média de (prazo − 1) por cota", "meses", "sorteio/consolidado", "standardSimulation"],
-];
+const STUDY_FIELD_REGISTRY = [];
+if (!Array.isArray(globalThis.CREDICLASS_TEMPLATE_MANIFEST_FIELDS)) {
+  throw new Error("Manifesto do template Itaú Imóveis não foi carregado antes do app.js.");
+}
+STUDY_FIELD_REGISTRY.splice(0, STUDY_FIELD_REGISTRY.length, ...globalThis.CREDICLASS_TEMPLATE_MANIFEST_FIELDS.map(([key, unit, scope, status, requiresInputs]) => [key, key, "manifest", "manifest", unit, scope, "manifest", status, requiresInputs]));
 
 let financialStudyAuditRuntime = {};
 
 function auditNumeric(value) {
   return value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
+}
+
+function auditIdFor({ key, group, scenario, quotaIndex } = {}) {
+  const definition = STUDY_FIELD_REGISTRY.find(([entryKey]) => entryKey === key);
+  if (!definition) throw new Error(`Chave de auditoria fora do manifesto: ${key || "(vazia)"}`);
+  const scope = definition[5] || "";
+  if (["cota", "perfil"].some((value) => scope.includes(value)) && (!group || !scenario || !Number.isInteger(quotaIndex))) {
+    throw new Error(`Contexto incompleto para ${key}: grupo, cenário e índice da cota são obrigatórios.`);
+  }
+  return [key, group || "consolidado", scenario || "consolidado", quotaIndex ?? 0].join(":");
+}
+
+function auditDisplay(value, unit) {
+  if (!Number.isFinite(Number(value))) throw new Error("Valor de auditoria deve ser numérico.");
+  if (unit === "R$") {
+    const display = formatMoney(value);
+    if (display === "-") throw new Error("Formatador retornou fallback para valor numérico.");
+    return display;
+  }
+  if (unit === "%" || unit === "% a.a.") return formatPercent(value);
+  if (unit === "meses") return `${new Intl.NumberFormat("pt-BR").format(Number(value))} meses`;
+  return String(value);
+}
+
+function auditInputsAreComplete(inputs) {
+  return inputs && !Array.isArray(inputs) && typeof inputs === "object" && Object.keys(inputs).length > 0
+    && Object.values(inputs).every((operand) => {
+      if (operand === null || operand === undefined) return false;
+      if (operand && typeof operand === "object" && "value" in operand) return operand.value !== null && operand.value !== undefined && Number.isFinite(Number(operand.value));
+      return Number.isFinite(Number(operand));
+    });
+}
+
+function auditCell({ key, value, inputs, source, formula, unit, scope, status, metadata = {}, group, scenario, quotaIndex } = {}) {
+  const definition = STUDY_FIELD_REGISTRY.find(([entryKey]) => entryKey === key);
+  if (!definition) throw new Error(`Chave de auditoria fora do manifesto: ${key || "(vazia)"}`);
+  const definitionUnit = definition[4] || "";
+  const definitionScope = definition[5] || "";
+  const definitionStatus = definition[7];
+  const definitionRequiresInputs = definition[8];
+  if (unit && unit !== definitionUnit) throw new Error(`Unidade divergente para ${key}.`);
+  if (scope && scope !== definitionScope) throw new Error(`Escopo divergente para ${key}.`);
+  if (status !== definitionStatus) throw new Error(`Status divergente para ${key}. Esperado: ${definitionStatus}.`);
+  if (inputs != null && (Array.isArray(inputs) || typeof inputs !== "object")) throw new Error(`inputs deve ser um objeto para ${key}.`);
+  if (!source || !formula || definitionRequiresInputs && !auditInputsAreComplete(inputs)) throw new Error(`Metadados incompletos para ${key}.`);
+  const numericValue = typeof value === "number" ? auditNumeric(value) : null;
+  if (numericValue == null) throw new Error(`Valor ausente ou não numérico para ${key}.`);
+  const text = auditDisplay(numericValue, definitionUnit);
+  const auditId = auditIdFor({ key, group, scenario, quotaIndex });
+  const allowedMetadata = Object.fromEntries(Object.entries(metadata).filter(([name]) => ["formula_applied", "functionName", "registry_version"].includes(name)));
+  const attrs = [
+    `data-audit-key="${escapeHtml(String(key || ""))}"`,
+    `data-audit-id="${escapeHtml(String(auditId))}"`,
+    `data-audit-value="${numericValue == null ? "" : numericValue}"`,
+  ].join(" ");
+  return { ...allowedMetadata, key, id: auditId, value: numericValue, display: text, inputs: inputs || {}, source, formula, unit: definitionUnit, scope: definitionScope, status, attrs };
+}
+
+function createAuditCollector() {
+  const values = {};
+  return { mark(spec) { const cell = auditCell(spec); if (values[cell.id]) throw new Error(`data-audit-id duplicado: ${cell.id}`); values[cell.id] = cell; return cell; }, values };
 }
 
 function registerRenderedAuditValue(key, display, value, inputs = {}, source = "Estudo Financeiro", formula = "Valor exibido pelo Estudo Financeiro", unit = "", scope = "", metadata = {}) {

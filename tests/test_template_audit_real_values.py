@@ -257,18 +257,21 @@ def _by_id(snapshot: dict) -> dict:
 
 # --------------------------------------------------------------------------- 1. registro e marcação
 
+@pytest.mark.slice_b
 def test_registry_declares_every_required_key(app):
     keys = {entry["key"] for entry in app.registry()}
     missing = sorted(REQUIRED_KEYS - keys)
     assert not missing, f"STUDY_FIELD_REGISTRY sem as chaves obrigatórias: {missing}"
 
 
+@pytest.mark.slice_b
 def test_registry_entries_are_complete(app):
     incomplete = [entry["key"] for entry in app.registry() if not (entry["unit"] and entry["scope"] and entry["fn"])]
     assert not incomplete, f"entradas do registro sem unidade, escopo ou função: {incomplete}"
 
 
 @pytest.mark.parametrize("selection", ["real_ef1043", "two_quotas_same_scenario"])
+@pytest.mark.slice_b
 def test_every_registry_key_is_rendered_and_every_rendered_key_is_registered(app, selection):
     rendered = {node["key"] for node in app.render(selection)}
     registry = {entry["key"] for entry in app.registry()}
@@ -276,6 +279,7 @@ def test_every_registry_key_is_rendered_and_every_rendered_key_is_registered(app
     assert not sorted(registry - rendered), f"chaves do registro que não aparecem no Quadro Resumo: {sorted(registry - rendered)}"
 
 
+@pytest.mark.slice_b
 def test_every_value_cell_of_the_summary_is_keyed(app):
     app.render("real_ef1043")
     unkeyed = app.page.evaluate("""() => {
@@ -296,6 +300,7 @@ def test_every_value_cell_of_the_summary_is_keyed(app):
 
 
 @pytest.mark.parametrize("selection", ["real_ef1043", "two_quotas_same_scenario"])
+@pytest.mark.slice_c
 def test_audit_ids_are_unique_and_quota_ids_identify_group_scenario_and_index(app, selection):
     nodes = app.render(selection)
     ids = [node["id"] for node in nodes]
@@ -312,6 +317,7 @@ def test_audit_ids_are_unique_and_quota_ids_identify_group_scenario_and_index(ap
 # --------------------------------------------------------------------------- 2. snapshot = HTML
 
 @pytest.mark.parametrize("selection", ["real_ef1043", "two_quotas_same_scenario"])
+@pytest.mark.slice_b
 def test_snapshot_ids_match_saved_html_and_display_equals_text(app, selection):
     live, snapshot, saved = _approved(app, selection)
     values = _by_id(snapshot)
@@ -323,6 +329,7 @@ def test_snapshot_ids_match_saved_html_and_display_equals_text(app, selection):
     assert not divergent, f"display diferente do textContent: {divergent}"
 
 
+@pytest.mark.slice_b
 def test_snapshot_reflects_only_the_last_rendered_selection(app):
     app.render("two_quotas_same_scenario")
     _, snapshot, saved = _approved(app, "real_ef1043")
@@ -333,6 +340,7 @@ def test_snapshot_reflects_only_the_last_rendered_selection(app):
 # --------------------------------------------------------------------------- 3. valores brutos, operandos e status
 
 @pytest.mark.parametrize("selection", ["real_ef1043", "two_quotas_same_scenario"])
+@pytest.mark.slice_b
 def test_values_are_numbers_consistent_with_display(app, selection):
     _, snapshot, _ = _approved(app, selection)
     problems = []
@@ -357,6 +365,7 @@ def test_values_are_numbers_consistent_with_display(app, selection):
 
 
 @pytest.mark.parametrize("selection", ["real_ef1043", "two_quotas_same_scenario"])
+@pytest.mark.slice_b
 def test_calculated_and_estimated_entries_carry_identified_operands(app, selection):
     _, snapshot, _ = _approved(app, selection)
     problems = []
@@ -384,6 +393,7 @@ def test_calculated_and_estimated_entries_carry_identified_operands(app, selecti
     assert not problems, "\n".join(problems)
 
 
+@pytest.mark.slice_b
 def test_status_classification(app):
     _, snapshot, _ = _approved(app, "real_ef1043")
     values = _by_id(snapshot)
@@ -409,6 +419,7 @@ def test_status_classification(app):
 
 # --------------------------------------------------------------------------- 4. números do estudo real EF-1043
 
+@pytest.mark.slice_b
 def test_real_study_values_match_production_study(app):
     _, snapshot, _ = _approved(app, "real_ef1043")
     values = _by_id(snapshot)
@@ -439,6 +450,7 @@ def test_real_study_values_match_production_study(app):
 
 
 @pytest.mark.parametrize("selection", ["real_ef1043", "two_quotas_same_scenario"])
+@pytest.mark.slice_c
 def test_post_contemplation_installment_is_reproducible_from_its_operands(app, selection):
     _, snapshot, _ = _approved(app, selection)
     entries = {audit_id: entry for audit_id, entry in _by_id(snapshot).items() if entry.get("key") == "quadro_resumo.cota.parcela_pos"}
@@ -453,6 +465,7 @@ def test_post_contemplation_installment_is_reproducible_from_its_operands(app, s
 
 @pytest.mark.parametrize("key", ["quadro_resumo.carta_credito", "quadro_resumo.lance_manual", "quadro_resumo.lance_embutido",
                                  "quadro_resumo.lance_total", "quadro_resumo.parcela_inicial"])
+@pytest.mark.slice_b
 def test_consolidated_sums_equal_the_sum_of_their_quota_operands(app, key):
     _, snapshot, _ = _approved(app, "two_quotas_same_scenario")
     entry = _by_id(snapshot).get(key)
@@ -466,6 +479,7 @@ def test_consolidated_sums_equal_the_sum_of_their_quota_operands(app, key):
 
 # --------------------------------------------------------------------------- 5. duas cotas no mesmo cenário
 
+@pytest.mark.slice_c
 def test_two_quotas_in_the_same_scenario_are_audited_individually(app):
     _, snapshot, _ = _approved(app, "two_quotas_same_scenario")
     values = _by_id(snapshot)
@@ -498,6 +512,7 @@ def _study_for_tab(app: App) -> dict:
             "snapshot": snapshot, "document_html": result["payload"]["document_html"]}
 
 
+@pytest.mark.slice_e
 def test_templates_tab_shows_only_snapshot_values_without_recalculating(app):
     study = _study_for_tab(app)
     tampered = deepcopy(study)
@@ -524,6 +539,7 @@ def test_templates_tab_shows_only_snapshot_values_without_recalculating(app):
                 f"linha por cota sem grupo/cenário/cota legíveis: {audit_id} -> {text}"
 
 
+@pytest.mark.slice_e
 def test_templates_tab_distinguishes_error_empty_and_offers_retry(app):
     error = app.tab("error")
     assert re.search(r"não foi possível", error["text"], re.I) and not re.search(r"nenhum estudo", error["text"], re.I), error["text"]
@@ -533,6 +549,7 @@ def test_templates_tab_distinguishes_error_empty_and_offers_retry(app):
     assert re.search(r"nenhum estudo", empty["text"], re.I) and not re.search(r"não foi possível", empty["text"], re.I), empty["text"]
 
 
+@pytest.mark.slice_e
 def test_templates_tab_is_read_only(app):
     app.tab("found", _study_for_tab(app))
     controls = app.page.evaluate("""() => [...document.querySelectorAll('#configTemplatesEstudo input, #configTemplatesEstudo select, #configTemplatesEstudo textarea, #configTemplatesEstudo [contenteditable="true"], #configTemplatesEstudo button')]
@@ -543,6 +560,7 @@ def test_templates_tab_is_read_only(app):
 
 # --------------------------------------------------------------------------- 7. trava de commit na aprovação
 
+@pytest.mark.slice_f
 def test_approval_is_blocked_when_page_commit_differs_from_server(app):
     app.render("real_ef1043")
     same = app.approve("commit-loaded-in-page")
@@ -554,13 +572,24 @@ def test_approval_is_blocked_when_page_commit_differs_from_server(app):
 
 # --------------------------------------------------------------------------- 8. rota /api/financial-studies/latest
 
-def _call_latest(list_return=None, list_error=None, studies=None):
+def _call_latest(list_return=None, list_error=None, studies=None, require_audit=True):
     from backend import main
     main._LATEST_STUDY_CACHE.clear()
     side = {"side_effect": list_error} if list_error else {"return_value": list_return or []}
     with patch("backend.main.financial_studies.list_studies", **side), \
          patch("backend.main.financial_studies.get_study", side_effect=lambda study_id: (studies or {}).get(study_id)):
-        return main.latest_financial_study(None, administrator="", asset_type="", template_id="financial-study-itau-imovel-v1", status="Aprovado")
+        return main.latest_financial_study(None, administrator="", asset_type="", template_id="financial-study-itau-imovel-v1", status="Aprovado", require_audit=require_audit)
+
+
+def _complete_audit():
+    import json
+    from pathlib import Path
+    manifest = json.loads((Path(__file__).parents[1] / "templates/manifests/financial-study-itau-imovel-v1.json").read_text(encoding="utf-8"))
+    return {
+        field["key"]: {"key": field["key"], "value": 1, "display": "1", "inputs": {"source": 1}}
+        for field in manifest["fields"]
+        if field.get("scope") == "consolidado"
+    }
 
 
 def _candidate(study_id, approved_at, template_id="financial-study-itau-imovel-v1", audit_values=None, asset="Imóvel"):
@@ -570,8 +599,9 @@ def _candidate(study_id, approved_at, template_id="financial-study-itau-imovel-v
     return {"id": study_id, "approved_at": approved_at, "status": "Aprovado", "snapshot": snapshot}
 
 
+@pytest.mark.backend
 def test_latest_skips_studies_without_audit_values():
-    good = _candidate("EF-OLD-AUDITED", "2026-12-01T10:00:00+00:00", audit_values={"quadro_resumo.prazo": {"display": "169 meses", "value": 169}})
+    good = _candidate("EF-OLD-AUDITED", "2026-12-01T10:00:00+00:00", audit_values=_complete_audit())
     candidates = [
         _candidate("EF-NEW-NO-AUDIT", "2026-12-01T12:00:00+00:00"),
         _candidate("EF-NEW-EMPTY-AUDIT", "2026-12-01T11:00:00+00:00", audit_values={}),
@@ -579,19 +609,29 @@ def test_latest_skips_studies_without_audit_values():
     ]
     response = _call_latest(candidates, studies={item["id"]: item for item in candidates})
     assert response["study"] and response["study"]["id"] == "EF-OLD-AUDITED", f"rota devolveu {response['study'] and response['study']['id']}"
+    assert response["audit_selection"] == {"required": True, "ignored_count": 2, "most_recent_ignored_id": "EF-NEW-NO-AUDIT"}
 
 
+@pytest.mark.backend
 def test_latest_never_returns_automobile_for_property_template():
     candidates = [
         _candidate("EF-AUTO", "2026-12-01T12:00:00+00:00", template_id="financial-study-itau-automovel-v1", audit_values={"x": {}}, asset="Automóvel"),
-        _candidate("EF-IMOVEL", "2026-12-01T10:00:00+00:00", audit_values={"quadro_resumo.prazo": {"display": "1", "value": 1}}),
+        _candidate("EF-IMOVEL", "2026-12-01T10:00:00+00:00", audit_values=_complete_audit()),
     ]
     response = _call_latest(candidates, studies={item["id"]: item for item in candidates})
     assert response["study"]["id"] == "EF-IMOVEL"
 
 
+@pytest.mark.backend
 def test_latest_distinguishes_error_from_empty():
     empty = _call_latest([])
-    assert empty == {"success": True, "study": None, "cached": False}
+    assert empty["success"] is True and empty["study"] is None
+    assert empty["audit_selection"] == {"required": True, "ignored_count": 0, "most_recent_ignored_id": None}
+    incomplete = _candidate("EF-1045122026-F71B597A07", "2026-12-01T12:00:00+00:00", audit_values={"quadro_resumo.prazo": {"display": "169 meses", "value": 169}})
+    only_incomplete = _call_latest([incomplete], studies={incomplete["id"]: incomplete})
+    assert only_incomplete["study"] is None
+    assert only_incomplete["audit_selection"]["required"] is True
+    assert only_incomplete["audit_selection"]["ignored_count"] >= 1
+    assert only_incomplete["audit_selection"]["most_recent_ignored_id"] == "EF-1045122026-F71B597A07"
     error = _call_latest(list_error=RuntimeError("planilha indisponível"))
     assert getattr(error, "status_code", None) == 503

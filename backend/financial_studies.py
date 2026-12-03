@@ -13,6 +13,7 @@ import re
 import secrets
 import threading
 import zlib
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID
@@ -606,7 +607,7 @@ def select_latest_snapshot_study(items: list[dict], *, administrator: str = "", 
         if wanted_status and normalize(item.get("status")) != wanted_status:
             continue
         snapshot = item.get("snapshot") or {}
-        if require_audit and not snapshot.get("audit_values"):
+        if require_audit and not has_complete_template_audit(snapshot):
             continue
         groups = snapshot.get("groups") or []
         administrators = {normalize(group.get("administrator")) for group in groups}
@@ -929,3 +930,19 @@ def record_public_agreement(token: str, *, ip_address: str = "", user_agent: str
         "agreement_document_hash": hashlib.sha256(str(archive["document_html"]).encode("utf-8")).hexdigest(),
     })
     return {"study_id": study_id, "status": "agreed", "agreed_at": agreement_at, "already_agreed": False}
+def has_complete_template_audit(snapshot: dict) -> bool:
+    """Return true only when the versioned template manifest is fully represented."""
+    if snapshot.get("template_id") != "financial-study-itau-imovel-v1":
+        return bool(snapshot.get("audit_values"))
+    manifest_path = Path(__file__).resolve().parent.parent / "templates" / "manifests" / "financial-study-itau-imovel-v1.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    entries = snapshot.get("audit_values")
+    if not isinstance(entries, dict) or not entries:
+        return False
+    keys = {entry.get("key") for entry in entries.values() if isinstance(entry, dict)}
+    required = {field["key"] for field in manifest.get("fields", []) if field.get("scope") == "consolidado"}
+    return required.issubset(keys)
+

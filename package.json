@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:editor": "node scripts/build-editor.mjs"
+    "build:editor": "node scripts/build-editor.mjs",
+    "build:template-manifest": "node scripts/build-template-manifest.mjs"
   },
   "dependencies": {
     "@tiptap/core": "^2.11.0",
