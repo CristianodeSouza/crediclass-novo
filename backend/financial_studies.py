@@ -13,6 +13,7 @@ import re
 import secrets
 import threading
 import zlib
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID

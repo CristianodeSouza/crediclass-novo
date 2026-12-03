@@ -95,6 +95,8 @@ def _validate_template_audit_snapshot(snapshot: dict, document_html: str = "") -
     parser = _AuditHTMLParser()
     parser.feed(document_html or "")
     html_ids = [item["id"] for item in parser.entries]
+    if audit_values and not html_ids:
+        errors.append("data-audit-id ausente no document_html")
     if len(html_ids) != len(set(html_ids)):
         errors.append("data-audit-id duplicado no document_html")
     snapshot_ids = set(audit_values)

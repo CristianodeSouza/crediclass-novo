@@ -16,8 +16,9 @@ def valid_snapshot():
     entries = {}
     for index, key in enumerate(BASE_KEYS):
         status = "INFORMADO PELO OPERADOR" if key == "lance_manual" else "CALCULADO"
-        entries[key] = {
-            "key": f"quadro_resumo.{key}", "display": str(index + 1),
+        audit_id = f"quadro_resumo.{key}"
+        entries[audit_id] = {
+            "key": audit_id, "display": str(index + 1),
             "value": float(index + 1), "unit": "R$", "scope": "consolidado",
             "status": status, "inputs": [{"name": "fixture", "value": 1, "unit": "R$"}],
         }
@@ -74,7 +75,7 @@ def test_latest_reports_incomplete_studies_ignored(monkeypatch):
     monkeypatch.setattr(main.financial_studies, "list_studies", lambda **kwargs: [incomplete, complete])
     monkeypatch.setattr(main.financial_studies, "get_study", lambda study_id: complete if study_id == "EF-1043" else incomplete)
     main._LATEST_STUDY_CACHE.clear()
-    response = main.latest_financial_study(None, template_id="financial-study-itau-imovel-v1", asset_type="imovel", require_audit=True)
+    response = main.latest_financial_study(None, administrator="", asset_type="imovel", template_id="financial-study-itau-imovel-v1", status="Aprovado", require_audit=True)
     assert response["study"]["id"] == "EF-1043"
     assert response["audit_selection"]["ignored_count"] == 1
     assert response["audit_selection"]["most_recent_ignored_id"] == "EF-1045122026-F71B597A07"
