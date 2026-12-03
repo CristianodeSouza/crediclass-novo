@@ -31,3 +31,5 @@ jobs:
         env:
           REQUIRE_AUDIT_BROWSER: "1"
         run: pytest -q tests/test_template_audit_real_values.py
+      - name: Backend audit validation and latest selection
+        run: pytest -q tests/test_template_audit_backend_validation.py tests/test_latest_study_filter.py

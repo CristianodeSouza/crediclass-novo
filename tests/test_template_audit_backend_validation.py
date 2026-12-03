@@ -1,4 +1,5 @@
 import copy
+from backend import main
 
 from backend.main import _validate_template_audit_snapshot
 
@@ -51,8 +52,29 @@ def test_rejects_missing_and_duplicate_data_audit_id():
     assert any("duplicado" in error for error in errors)
 
 
+def test_rejects_missing_data_audit_id_from_document_html():
+    snapshot = valid_snapshot()
+    errors = _validate_template_audit_snapshot(snapshot, '<span>1</span>')
+    assert any("data-audit-id" in error for error in errors)
+
+
 def test_rejects_display_different_from_text_content():
     snapshot = valid_snapshot()
     html = '<span data-audit-id="quadro_resumo.carta_credito">999</span>'
     errors = _validate_template_audit_snapshot(snapshot, html)
     assert any("display diferente" in error for error in errors)
+
+
+def test_latest_reports_incomplete_studies_ignored(monkeypatch):
+    incomplete = {
+        "id": "EF-1045122026-F71B597A07", "approved_at": "2026-12-02T10:41:00-03:00",
+        "status": "Aprovado", "snapshot": {"template_id": "financial-study-itau-imovel-v1", "asset_type": "imovel", "groups": [{"administrator": "ITAÚ", "asset_type": "Imóvel"}], "audit_values": {"old": {"key": "old"}}},
+    }
+    complete = {"id": "EF-1043", "approved_at": "2026-12-01T10:00:00-03:00", "status": "Aprovado", "snapshot": {"template_id": "financial-study-itau-imovel-v1", "asset_type": "imovel", "groups": [{"administrator": "ITAÚ", "asset_type": "Imóvel"}], "audit_values": valid_snapshot()["audit_values"]}}
+    monkeypatch.setattr(main.financial_studies, "list_studies", lambda **kwargs: [incomplete, complete])
+    monkeypatch.setattr(main.financial_studies, "get_study", lambda study_id: complete if study_id == "EF-1043" else incomplete)
+    main._LATEST_STUDY_CACHE.clear()
+    response = main.latest_financial_study(None, template_id="financial-study-itau-imovel-v1", asset_type="imovel", require_audit=True)
+    assert response["study"]["id"] == "EF-1043"
+    assert response["audit_selection"]["ignored_count"] == 1
+    assert response["audit_selection"]["most_recent_ignored_id"] == "EF-1045122026-F71B597A07"

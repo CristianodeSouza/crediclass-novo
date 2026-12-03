@@ -480,7 +480,7 @@ def latest_financial_study(request: Request, administrator: str = Query(default=
             if wanted_status and item_status != wanted_status:
                 continue
             eligible_shape.append(item)
-        ignored = [item for item in eligible_shape if not isinstance((item.get("snapshot") or {}).get("audit_values"), dict) or not (item.get("snapshot") or {}).get("audit_values")]
+        ignored = [item for item in eligible_shape if not financial_studies.has_complete_template_audit(item.get("snapshot") or {})]
         ignored.sort(key=lambda item: str(item.get("approved_at") or ""), reverse=True)
         audit_selection = {
             "required": wanted_require_audit,

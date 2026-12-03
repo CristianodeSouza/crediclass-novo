@@ -1,4 +1,7 @@
-from backend.financial_studies import select_latest_snapshot_study
+import json
+from pathlib import Path
+
+from backend.financial_studies import has_complete_template_audit, select_latest_snapshot_study
 
 
 def study(study_id, approved_at, status="Aprovado", admin="ITAÚ", asset_type="Imóvel"):
@@ -33,3 +36,9 @@ def test_requires_exclusive_administrator_match():
     mixed = study("mixed", "2026-03-01T10:00:00")
     mixed["snapshot"]["groups"].append({"administrator": "PORTO", "asset_type": "imovel"})
     assert select_latest_snapshot_study([mixed], administrator="itau", asset_type="imovel") is None
+
+
+def test_ef1045_incomplete_audit_is_rejected_by_manifest():
+    fixture = json.loads((Path(__file__).parent / "fixtures" / "itau_ef1045_incomplete.json").read_text(encoding="utf-8"))
+    assert not has_complete_template_audit(fixture["snapshot"])
+    assert select_latest_snapshot_study([fixture], administrator="itau", asset_type="imovel", require_audit=True) is None
