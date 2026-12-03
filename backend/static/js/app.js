@@ -764,6 +764,18 @@ const STUDY_FIELD_REGISTRY = [
   ["quadro_resumo.cota.parcela_pos", "Parcela pós-contemplação por cota", "calculatePostContemplationInstallment()", "(saldo − parcela inicial − lance total) ÷ (prazo − 1)", "R$", "cota", "calculatePostContemplationInstallment"],
   ["quadro_resumo.cota.saldo_devedor", "Saldo devedor antes do lance", "scenario.saldo_devedor", "valor extraído do cenário", "R$", "cota", "selectedCompositionScenarioMetrics"],
   ["quadro_resumo.sorteio.prazo", "Prazo do Sorteio Geral", "prazo restante − 1", "média de (prazo − 1) por cota", "meses", "sorteio/consolidado", "standardSimulation"],
+  ["quadro_resumo.cota.carta_contratada", "Carta contratada por cota", "entry.grossCreditPerQuota", "valor contratado da cota", "R$", "cota", "selectedCompositionScenarioMetrics"],
+  ["quadro_resumo.cota.credito_liquido", "Crédito líquido por cota", "entry.perQuotaCredit", "crédito líquido da cota", "R$", "cota", "selectedCompositionScenarioMetrics"],
+  ["quadro_resumo.cota.parcela_inicial", "Parcela inicial por cota", "entry.installmentPerQuota", "parcela inicial da cota", "R$", "cota", "selectedCompositionScenarioMetrics"],
+  ["quadro_resumo.cota.lance_manual", "Lance manual por cota", "manualBidValuesFor", "lance informado para a cota", "R$", "cota", "manualBidValuesFor"],
+  ["quadro_resumo.cota.lance_embutido", "Lance embutido por cota", "entry.scenario.lance_embutido", "lance embutido do cenário", "R$", "cota", "selectedCompositionScenarioMetrics"],
+  ["quadro_resumo.cota.lance_total", "Lance total por cota", "ownBid + embeddedBid", "lance manual + lance embutido", "R$", "cota", "selectedCompositionScenarioMetrics"],
+  ["quadro_resumo.cota.prazo", "Prazo por cota", "financialStudyRemainingTerm", "prazo restante da cota", "meses", "cota", "financialStudyRemainingTerm"],
+  ["quadro_resumo.perfil.percentual", "Percentual do perfil", "profileReference", "recurso próprio ÷ crédito disponível", "%", "perfil", "standardSimulation"],
+  ["quadro_resumo.perfil.recurso_proprio", "Recurso próprio do perfil", "profile.own", "soma do lance próprio ideal", "R$", "perfil", "standardSimulation"],
+  ["quadro_resumo.perfil.carta_disponivel", "Carta disponível do perfil", "profile.credit", "soma do crédito disponível", "R$", "perfil", "standardSimulation"],
+  ["quadro_resumo.perfil.parcela_reduzida", "Parcela reduzida do perfil", "profile.reduced", "cálculo por cota após contemplação", "R$", "perfil", "standardSimulation"],
+  ["quadro_resumo.perfil.prazo", "Prazo do perfil", "profile.terms", "prazo restante do perfil", "meses", "perfil", "standardSimulation"],
 ];
 
 let financialStudyAuditRuntime = {};
@@ -793,8 +805,10 @@ function captureRenderedFinancialStudyAudit(target, items = []) {
   const values = {};
   target.querySelectorAll("[data-audit-key]").forEach((node) => {
     const key = node.dataset.auditKey;
+    const id = node.dataset.auditId || key;
     const definition = STUDY_FIELD_REGISTRY.find(([entryKey]) => entryKey === key);
-    values[key] = {
+    values[id] = {
+      key,
       value: auditNumeric(node.dataset.auditValue) ?? node.textContent.trim(),
       display: node.textContent.trim(),
       inputs: node.dataset.auditInputs ? JSON.parse(node.dataset.auditInputs) : {},
@@ -811,7 +825,15 @@ function captureRenderedFinancialStudyAudit(target, items = []) {
   const reserveSources = [...new Set(items.map((item) => item.fundo_reserva_ano != null ? "Motor 360:fundo_reserva_ano" : "estimado:fundo reserva × 12 ÷ prazo"))];
   if (values["quadro_resumo.taxa_adm_ano"]) { values["quadro_resumo.taxa_adm_ano"].source = annualSources.join("; "); values["quadro_resumo.taxa_adm_ano"].status = annualSources.some((source) => source.includes("estimado")) ? "ESTIMADO" : "EXTRAÍDO"; }
   if (values["quadro_resumo.fundo_reserva_ano"]) { values["quadro_resumo.fundo_reserva_ano"].source = reserveSources.join("; "); values["quadro_resumo.fundo_reserva_ano"].status = reserveSources.some((source) => source.includes("estimado")) ? "ESTIMADO" : "EXTRAÍDO"; }
-  financialStudyAuditRuntime = { ...financialStudyAuditRuntime, ...values };
+  target.querySelectorAll("[data-audit-id]").forEach((node) => {
+    const id = node.dataset.auditId;
+    if (values[id]) return;
+    const match = id.match(/^(quadro_resumo\.cota\.[^.]+):([^:]+):([^:]+):(\d+)$/);
+    if (!match) return;
+    const legacyId = `quadro_resumo.cota.${match[2]}.${match[3]}.${match[4]}.${match[1].split(".").pop()}`;
+    if (financialStudyAuditRuntime[legacyId]) values[id] = { ...financialStudyAuditRuntime[legacyId], key: match[1], group: match[2], scenario: match[3], quota_index: Number(match[4]) };
+  });
+  financialStudyAuditRuntime = values;
   return values;
 }
 
@@ -2134,6 +2156,11 @@ function renderFinancialStudySummary() {
     if (key) { const node = metric.querySelector("strong"); node?.setAttribute("data-audit-key", key); node?.setAttribute("data-audit-id", key); }
   });
   target.querySelectorAll(".financial-study-part4-standard-lottery td").forEach((cell) => { const label = cell.dataset.label || ""; if (label === "Disponível") cell.dataset.auditKey = "quadro_resumo.carta_credito"; });
+  target.querySelectorAll(".financial-study-part4-standard-lottery td").forEach((cell) => { const label = cell.dataset.label || ""; const key = label === "Disponível" ? "quadro_resumo.carta_credito" : label === "Sem Correção" ? "quadro_resumo.parcela_inicial" : label === "Meses" ? "quadro_resumo.sorteio.prazo" : null; if (key) { cell.setAttribute("data-audit-key", key); cell.setAttribute("data-audit-id", `${key}:sorteio`); } });
+  target.querySelectorAll(".financial-study-part4-quota-table tbody tr").forEach((row) => {
+    const heading = row.querySelector("th")?.textContent || ""; const group = (heading.match(/Grupo\s+([^·\s]+)/i) || [])[1] || "grupo"; const scenario = /com lance embutido/i.test(heading) ? "with_embedded" : "without_embedded"; const quota = Number((heading.match(/Cota\s+(\d+)/i) || [])[1] || 1); const fields = [["Carta contratada", "carta_contratada"], ["Crédito líquido", "credito_liquido"], ["Parcela inicial", "parcela_inicial"], ["Parcela pós-contemplação", "parcela_pos"], ["Lance manual", "lance_manual"], ["Lance embutido", "lance_embutido"], ["Lance total", "lance_total"], ["Saldo devedor antes do lance", "saldo_devedor"], ["Prazo", "prazo"]]; row.querySelectorAll("td").forEach((cell) => { const match = fields.find(([label]) => cell.dataset.label === label); if (!match) return; const key = `quadro_resumo.cota.${match[1]}`; const id = `${key}:${group}:${scenario}:${quota}`; cell.setAttribute("data-audit-key", key); cell.setAttribute("data-audit-id", id); });
+  });
+  target.querySelectorAll("[data-summary-profile]").forEach((row) => { const profile = row.dataset.summaryProfile; const fields = [["Lance próprio ideal somado", "recurso_proprio"], ["Crédito disponível somado", "carta_disponivel"], ["Parcela inicial somada", "parcela_reduzida"], ["Prazo", "prazo"]]; row.querySelectorAll("td").forEach((cell) => { const match = fields.find(([label]) => cell.dataset.label === label); if (!match) return; const key = `quadro_resumo.perfil.${match[1]}`; cell.setAttribute("data-audit-key", key); cell.setAttribute("data-audit-id", `${key}:${profile}`); }); });
   captureRenderedFinancialStudyAudit(target, items);
   target.querySelector(".financial-study-part4-consolidated-note")?.remove();
   const detailTitle = target.querySelector(".financial-study-part4-profile-scenarios-title");
