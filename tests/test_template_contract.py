@@ -36,3 +36,10 @@ def test_rendered_audit_keys_cover_core_summary_and_quota_values():
         assert key in APP_JS
     assert 'captureRenderedFinancialStudyAudit(target, items)' in APP_JS
     assert 'audit_values: financialStudyAuditRuntime' in APP_JS
+
+
+def test_audit_cell_has_deterministic_id_numeric_value_and_display_contract():
+    assert 'function auditCell(' in APP_JS
+    assert 'data-audit-id' in APP_JS
+    assert 'data-audit-value' in APP_JS
+    assert 'data-audit-inputs' in APP_JS
