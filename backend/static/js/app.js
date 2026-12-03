@@ -755,7 +755,6 @@ const STUDY_FIELD_REGISTRY = [
   ["quadro_resumo.lance_manual", "Lance manual", "manualBidValuesFor(item, scenarioId)", "Σ lances informados por cota", "R$", "cenário", "manualBidValuesFor"],
   ["quadro_resumo.lance_total", "Lance total", "ownBid + embedded", "lance manual + lance embutido", "R$", "cenário", "selectedCompositionScenarioMetrics"],
   ["quadro_resumo.parcela_inicial", "Parcela inicial", "scenario.parcela_inicial", "Σ parcela inicial por cota", "R$", "cenário", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.prazo", "Prazo", "financialStudyRemainingTerm(item, scenario)", "média/intervalo dos prazos selecionados", "meses", "grupo/cota", "financialStudyRemainingTerm"],
   ["quadro_resumo.taxa_adm_ano", "Taxa ADM ao ano", "financialStudyAnnualRate(item)", "taxa ADM total × 12 ÷ prazo quando estimada", "% a.a.", "grupo/consolidado", "financialStudyAnnualRate"],
   ["quadro_resumo.fundo_reserva_ano", "Fundo de reserva ao ano", "financialStudyReserveAnnualRate(item)", "fundo de reserva total × 12 ÷ prazo quando estimado", "% a.a.", "grupo/consolidado", "financialStudyReserveAnnualRate"],
   ["quadro_resumo.taxa_adm_total", "Taxa ADM total", "item.taxa_adm", "taxa informada no grupo; média ponderada pelo crédito contratado", "%", "grupo/consolidado", "weightedRate"],
@@ -763,8 +762,40 @@ const STUDY_FIELD_REGISTRY = [
   ["quadro_resumo.taxa_adm_valor", "Taxa administrativa em valor", "chargeTotal(entries, 'taxa_adm')", "Σ crédito contratado × taxa ADM", "R$", "consolidado", "chargeTotal"],
   ["quadro_resumo.cota.parcela_pos", "Parcela pós-contemplação por cota", "calculatePostContemplationInstallment()", "(saldo − parcela inicial − lance total) ÷ (prazo − 1)", "R$", "cota", "calculatePostContemplationInstallment"],
   ["quadro_resumo.cota.saldo_devedor", "Saldo devedor antes do lance", "scenario.saldo_devedor", "valor extraído do cenário", "R$", "cota", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.sorteio.prazo", "Prazo do Sorteio Geral", "prazo restante − 1", "média de (prazo − 1) por cota", "meses", "sorteio/consolidado", "standardSimulation"],
+  ["quadro_resumo.prazo_sorteio_geral", "Prazo do Sorteio Geral", "prazo restante − 1", "média de (prazo − 1) por cota", "meses", "consolidado", "standardSimulation", "CALCULADO", true],
 ];
+
+// Mantém a enumeração do cliente sincronizada com o manifesto versionado.
+// Campos ainda não renderizados são deliberadamente registrados aqui para que
+// o coletor falhe fechado quando uma etapa tentar usá-los sem contrato.
+const AUDIT_MANIFEST_FIELDS = [
+  ["quadro_resumo.prazo_min", "meses", "consolidado", "CALCULADO", true],
+  ["quadro_resumo.prazo_max", "meses", "consolidado", "CALCULADO", true],
+  ["quadro_resumo.cota.carta_contratada", "R$", "cota", "EXTRAÍDO DO MOTOR", false],
+  ["quadro_resumo.cota.credito_liquido", "R$", "cota", "EXTRAÍDO DO MOTOR", false],
+  ["quadro_resumo.cota.parcela_inicial", "R$", "cota", "EXTRAÍDO DO MOTOR", false],
+  ["quadro_resumo.cota.lance_manual", "R$", "cota", "INFORMADO PELO OPERADOR", false],
+  ["quadro_resumo.cota.lance_embutido", "R$", "cota", "EXTRAÍDO DO MOTOR", false],
+  ["quadro_resumo.cota.lance_total", "R$", "cota", "CALCULADO", true],
+  ["quadro_resumo.cota.prazo", "meses", "cota", "EXTRAÍDO DO MOTOR", false],
+  ["quadro_resumo.perfil.percentual", "%", "perfil", "CALCULADO", true],
+  ["quadro_resumo.perfil.recurso_proprio", "R$", "perfil", "CALCULADO", true],
+  ["quadro_resumo.perfil.carta_disponivel", "R$", "perfil", "CALCULADO", true],
+  ["quadro_resumo.perfil.parcela_reduzida", "R$", "perfil", "CALCULADO", true],
+  ["quadro_resumo.perfil.prazo", "meses", "perfil", "CALCULADO", true],
+].map(([key, unit, scope, status, requiresInputs]) => [key, key, "manifest", "manifest", unit, scope, "manifest", status, requiresInputs]);
+const AUDIT_STATUS_BY_KEY = {
+  "quadro_resumo.lance_manual": ["INFORMADO PELO OPERADOR", true],
+  "quadro_resumo.taxa_adm_ano": ["ESTIMADO", true],
+  "quadro_resumo.fundo_reserva_ano": ["ESTIMADO", true],
+  "quadro_resumo.taxa_adm_total": ["EXTRAÍDO DO MOTOR", true],
+  "quadro_resumo.fundo_reserva_total": ["EXTRAÍDO DO MOTOR", true],
+  "quadro_resumo.cota.parcela_pos": ["CALCULADO", true],
+};
+STUDY_FIELD_REGISTRY.splice(0, STUDY_FIELD_REGISTRY.length, ...STUDY_FIELD_REGISTRY.map((entry) => {
+  const [status, requiresInputs] = AUDIT_STATUS_BY_KEY[entry[0]] || [entry[7] || "CALCULADO", entry[8] ?? true];
+  return [...entry.slice(0, 7), status, requiresInputs];
+}), ...AUDIT_MANIFEST_FIELDS.filter(([key]) => !STUDY_FIELD_REGISTRY.some(([registered]) => registered === key)));
 
 let financialStudyAuditRuntime = {};
 
@@ -784,7 +815,11 @@ function auditIdFor({ key, group, scenario, quotaIndex } = {}) {
 
 function auditDisplay(value, unit) {
   if (!Number.isFinite(Number(value))) throw new Error("Valor de auditoria deve ser numérico.");
-  if (unit === "R$") return formatMoney(value);
+  if (unit === "R$") {
+    const display = formatMoney(value);
+    if (display === "-") throw new Error("Formatador retornou fallback para valor numérico.");
+    return display;
+  }
   if (unit === "%" || unit === "% a.a.") return formatPercent(value);
   if (unit === "meses") return `${new Intl.NumberFormat("pt-BR").format(Number(value))} meses`;
   return String(value);
@@ -799,19 +834,22 @@ function auditInputsAreComplete(inputs) {
     });
 }
 
-function auditCell({ key, id, value, inputs, source, formula, unit, scope, status, metadata = {}, group, scenario, quotaIndex } = {}) {
+function auditCell({ key, value, inputs, source, formula, unit, scope, status, metadata = {}, group, scenario, quotaIndex } = {}) {
   const definition = STUDY_FIELD_REGISTRY.find(([entryKey]) => entryKey === key);
   if (!definition) throw new Error(`Chave de auditoria fora do manifesto: ${key || "(vazia)"}`);
   const definitionUnit = definition[4] || "";
   const definitionScope = definition[5] || "";
+  const definitionStatus = definition[7];
+  const definitionRequiresInputs = definition[8];
   if (unit && unit !== definitionUnit) throw new Error(`Unidade divergente para ${key}.`);
   if (scope && scope !== definitionScope) throw new Error(`Escopo divergente para ${key}.`);
+  if (status !== definitionStatus) throw new Error(`Status divergente para ${key}. Esperado: ${definitionStatus}.`);
   if (inputs != null && (Array.isArray(inputs) || typeof inputs !== "object")) throw new Error(`inputs deve ser um objeto para ${key}.`);
-  if (!source || !formula || !status || (status === "CALCULADO" || status === "ESTIMADO") && !auditInputsAreComplete(inputs)) throw new Error(`Metadados incompletos para ${key}.`);
+  if (!source || !formula || definitionRequiresInputs && !auditInputsAreComplete(inputs)) throw new Error(`Metadados incompletos para ${key}.`);
   const numericValue = typeof value === "number" ? auditNumeric(value) : null;
   if (numericValue == null) throw new Error(`Valor ausente ou não numérico para ${key}.`);
   const text = auditDisplay(numericValue, definitionUnit);
-  const auditId = id || auditIdFor({ key, group, scenario, quotaIndex });
+  const auditId = auditIdFor({ key, group, scenario, quotaIndex });
   const allowedMetadata = Object.fromEntries(Object.entries(metadata).filter(([name]) => ["formula_applied", "functionName", "registry_version"].includes(name)));
   const attrs = [
     `data-audit-key="${escapeHtml(String(key || ""))}"`,
