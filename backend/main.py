@@ -393,8 +393,7 @@ _LATEST_STUDY_CACHE: dict[tuple[str, str, str, str, bool], tuple[float, dict | N
 @app.get("/api/financial-studies/latest")
 def latest_financial_study(request: Request, administrator: str = Query(default="", max_length=80), asset_type: str = Query(default="", max_length=80), template_id: str = Query(default="", max_length=120), status: str = Query(default="Aprovado", max_length=40), require_audit: bool = Query(default=False)):
     """Return the latest filtered study using one batched archive read and a short cache."""
-    effective_require_audit = require_audit or bool(template_id.strip())
-    cache_key = (administrator.strip().casefold(), asset_type.strip().casefold(), template_id.strip().casefold(), status.strip().casefold(), effective_require_audit)
+    cache_key = (administrator.strip().casefold(), asset_type.strip().casefold(), template_id.strip().casefold(), status.strip().casefold(), require_audit)
     now = time.monotonic()
     cached = _LATEST_STUDY_CACHE.get(cache_key)
     if cached and now - cached[0] < 30:
