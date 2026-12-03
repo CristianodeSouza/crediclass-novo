@@ -748,57 +748,11 @@ function resolveStudyTemplateIdentity(items) {
   return null;
 }
 
-const STUDY_FIELD_REGISTRY = [
-  ["quadro_resumo.carta_credito", "Carta de Crédito", "selectedCompositionScenarioMetrics().contractedCredit", "Σ crédito contratado por cota", "R$", "consolidado", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.credito_liquido", "Crédito líquido", "selectedCompositionScenarioMetrics().credit", "Σ crédito líquido por cota", "R$", "consolidado", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.lance_embutido", "Lance embutido", "scenario.lance_embutido", "Σ lance embutido por cota", "R$", "cenário", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.lance_manual", "Lance manual", "manualBidValuesFor(item, scenarioId)", "Σ lances informados por cota", "R$", "cenário", "manualBidValuesFor"],
-  ["quadro_resumo.lance_total", "Lance total", "ownBid + embedded", "lance manual + lance embutido", "R$", "cenário", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.parcela_inicial", "Parcela inicial", "scenario.parcela_inicial", "Σ parcela inicial por cota", "R$", "cenário", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.taxa_adm_ano", "Taxa ADM ao ano", "financialStudyAnnualRate(item)", "taxa ADM total × 12 ÷ prazo quando estimada", "% a.a.", "grupo/consolidado", "financialStudyAnnualRate"],
-  ["quadro_resumo.fundo_reserva_ano", "Fundo de reserva ao ano", "financialStudyReserveAnnualRate(item)", "fundo de reserva total × 12 ÷ prazo quando estimado", "% a.a.", "grupo/consolidado", "financialStudyReserveAnnualRate"],
-  ["quadro_resumo.taxa_adm_total", "Taxa ADM total", "item.taxa_adm", "taxa informada no grupo; média ponderada pelo crédito contratado", "%", "grupo/consolidado", "weightedRate"],
-  ["quadro_resumo.fundo_reserva_total", "Fundo de reserva total", "item.fundo_reserva", "fundo informado no grupo; média ponderada pelo crédito contratado", "%", "grupo/consolidado", "weightedRate"],
-  ["quadro_resumo.taxa_adm_valor", "Taxa administrativa em valor", "chargeTotal(entries, 'taxa_adm')", "Σ crédito contratado × taxa ADM", "R$", "consolidado", "chargeTotal"],
-  ["quadro_resumo.cota.parcela_pos", "Parcela pós-contemplação por cota", "calculatePostContemplationInstallment()", "(saldo − parcela inicial − lance total) ÷ (prazo − 1)", "R$", "cota", "calculatePostContemplationInstallment"],
-  ["quadro_resumo.cota.saldo_devedor", "Saldo devedor antes do lance", "scenario.saldo_devedor", "valor extraído do cenário", "R$", "cota", "selectedCompositionScenarioMetrics"],
-  ["quadro_resumo.prazo_sorteio_geral", "Prazo do Sorteio Geral", "prazo restante − 1", "média de (prazo − 1) por cota", "meses", "consolidado", "standardSimulation", "CALCULADO", true],
-];
-
-// Mantém a enumeração do cliente sincronizada com o manifesto versionado.
-// Campos ainda não renderizados são deliberadamente registrados aqui para que
-// o coletor falhe fechado quando uma etapa tentar usá-los sem contrato.
-const AUDIT_MANIFEST_FIELDS = [
-  ["quadro_resumo.prazo_min", "meses", "consolidado", "CALCULADO", true],
-  ["quadro_resumo.prazo_max", "meses", "consolidado", "CALCULADO", true],
-  ["quadro_resumo.cota.carta_contratada", "R$", "cota", "EXTRAÍDO DO MOTOR", false],
-  ["quadro_resumo.cota.credito_liquido", "R$", "cota", "EXTRAÍDO DO MOTOR", false],
-  ["quadro_resumo.cota.parcela_inicial", "R$", "cota", "EXTRAÍDO DO MOTOR", false],
-  ["quadro_resumo.cota.lance_manual", "R$", "cota", "INFORMADO PELO OPERADOR", false],
-  ["quadro_resumo.cota.lance_embutido", "R$", "cota", "EXTRAÍDO DO MOTOR", false],
-  ["quadro_resumo.cota.lance_total", "R$", "cota", "CALCULADO", true],
-  ["quadro_resumo.cota.prazo", "meses", "cota", "EXTRAÍDO DO MOTOR", false],
-  ["quadro_resumo.perfil.percentual", "%", "perfil", "CALCULADO", true],
-  ["quadro_resumo.perfil.recurso_proprio", "R$", "perfil", "CALCULADO", true],
-  ["quadro_resumo.perfil.carta_disponivel", "R$", "perfil", "CALCULADO", true],
-  ["quadro_resumo.perfil.parcela_reduzida", "R$", "perfil", "CALCULADO", true],
-  ["quadro_resumo.perfil.prazo", "meses", "perfil", "CALCULADO", true],
-].map(([key, unit, scope, status, requiresInputs]) => [key, key, "manifest", "manifest", unit, scope, "manifest", status, requiresInputs]);
-const AUDIT_STATUS_BY_KEY = {
-  "quadro_resumo.lance_manual": ["INFORMADO PELO OPERADOR", true],
-  "quadro_resumo.taxa_adm_ano": ["ESTIMADO", true],
-  "quadro_resumo.fundo_reserva_ano": ["ESTIMADO", true],
-  "quadro_resumo.taxa_adm_total": ["EXTRAÍDO DO MOTOR", true],
-  "quadro_resumo.fundo_reserva_total": ["EXTRAÍDO DO MOTOR", true],
-  "quadro_resumo.cota.parcela_pos": ["CALCULADO", true],
-};
-STUDY_FIELD_REGISTRY.splice(0, STUDY_FIELD_REGISTRY.length, ...STUDY_FIELD_REGISTRY.map((entry) => {
-  const [status, requiresInputs] = AUDIT_STATUS_BY_KEY[entry[0]] || [entry[7] || "CALCULADO", entry[8] ?? true];
-  return [...entry.slice(0, 7), status, requiresInputs];
-}), ...AUDIT_MANIFEST_FIELDS.filter(([key]) => !STUDY_FIELD_REGISTRY.some(([registered]) => registered === key)));
-if (globalThis.CREDICLASS_TEMPLATE_MANIFEST_FIELDS) {
-  STUDY_FIELD_REGISTRY.splice(0, STUDY_FIELD_REGISTRY.length, ...globalThis.CREDICLASS_TEMPLATE_MANIFEST_FIELDS.map(([key, unit, scope, status, requiresInputs]) => [key, key, "manifest", "manifest", unit, scope, "manifest", status, requiresInputs]));
+const STUDY_FIELD_REGISTRY = [];
+if (!Array.isArray(globalThis.CREDICLASS_TEMPLATE_MANIFEST_FIELDS)) {
+  throw new Error("Manifesto do template Itaú Imóveis não foi carregado antes do app.js.");
 }
+STUDY_FIELD_REGISTRY.splice(0, STUDY_FIELD_REGISTRY.length, ...globalThis.CREDICLASS_TEMPLATE_MANIFEST_FIELDS.map(([key, unit, scope, status, requiresInputs]) => [key, key, "manifest", "manifest", unit, scope, "manifest", status, requiresInputs]));
 
 let financialStudyAuditRuntime = {};
 

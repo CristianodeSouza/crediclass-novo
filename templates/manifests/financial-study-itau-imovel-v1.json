@@ -44,7 +44,8 @@
     {"key":"quadro_resumo.cenario.parcela_inicial","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true},
     {"key":"quadro_resumo.cenario.parcela_pos","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true},
     {"key":"quadro_resumo.cenario.saldo_devedor","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true},
-    {"key":"quadro_resumo.cenario.prazo","unit":"meses","scope":"cenario","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cenario.prazo_min","unit":"meses","scope":"cenario","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cenario.prazo_max","unit":"meses","scope":"cenario","status":"CALCULADO","requires_inputs":true},
     {"key":"quadro_resumo.cenario.taxa_adm_valor","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true},
     {"key":"quadro_resumo.cenario.fundo_reserva_valor","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true}
   ]

@@ -38,6 +38,8 @@ jobs:
         run: pip install -r requirements.txt pytest
       - name: Syntax and non-browser contracts
         run: |
+          npm run build:template-manifest
+          git diff --exit-code -- backend/static/js/template-manifest-itau-imovel-v1.js
           node --check backend/static/js/app.js
           node tests/audit_cell_behavior.test.mjs
           pytest -q tests/test_template_contract.py tests/test_latest_study_filter.py tests/test_template_audit_backend_validation.py

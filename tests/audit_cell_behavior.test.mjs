@@ -4,18 +4,18 @@ import vm from "node:vm";
 
 const source = fs.readFileSync("backend/static/js/app.js", "utf8");
 const manifest = JSON.parse(fs.readFileSync("templates/manifests/financial-study-itau-imovel-v1.json", "utf8"));
-const start = source.indexOf("function auditNumeric");
+const start = source.indexOf("const STUDY_FIELD_REGISTRY");
 const end = source.indexOf("function registerRenderedAuditValue");
 const context = {
   Intl,
   CREDICLASS_TEMPLATE_MANIFEST_FIELDS: manifest.fields.map((field) => [field.key, field.unit, field.scope, field.status, field.requires_inputs]),
-  STUDY_FIELD_REGISTRY: manifest.fields.map((field) => [field.key, field.key, "manifest", "manifest", field.unit, field.scope, "manifest", field.status, field.requires_inputs]),
   escapeHtml: (value) => String(value).replaceAll('"', "&quot;"),
   formatMoney: (value) => `R$\u00a0${Number(value).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`,
   formatPercent: (value) => `${(Number(value) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`,
 };
 vm.createContext(context);
 vm.runInContext(`${source.slice(start, end)}; globalThis.auditCell = auditCell; globalThis.auditIdFor = auditIdFor; globalThis.createAuditCollector = createAuditCollector;`, context);
+assert.throws(() => vm.runInNewContext(source.slice(start, end), { Intl }), /Manifesto do template/);
 
 const base = { key: "quadro_resumo.carta_credito", value: 1799.08, source: "Motor", formula: "x", status: "CALCULADO", inputs: { amount: 1799.08 } };
 const cell = context.auditCell(base);
