@@ -8,7 +8,8 @@ const start = source.indexOf("function auditNumeric");
 const end = source.indexOf("function registerRenderedAuditValue");
 const context = {
   Intl,
-  STUDY_FIELD_REGISTRY: manifest.fields.map((field) => [field.key, field.key, "manifest", field.formula || "manifest", field.unit, field.scope, "manifest", field.status, field.requires_inputs]),
+  CREDICLASS_TEMPLATE_MANIFEST_FIELDS: manifest.fields.map((field) => [field.key, field.unit, field.scope, field.status, field.requires_inputs]),
+  STUDY_FIELD_REGISTRY: manifest.fields.map((field) => [field.key, field.key, "manifest", "manifest", field.unit, field.scope, "manifest", field.status, field.requires_inputs]),
   escapeHtml: (value) => String(value).replaceAll('"', "&quot;"),
   formatMoney: (value) => `R$\u00a0${Number(value).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`,
   formatPercent: (value) => `${(Number(value) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`,

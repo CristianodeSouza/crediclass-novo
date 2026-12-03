@@ -796,6 +796,9 @@ STUDY_FIELD_REGISTRY.splice(0, STUDY_FIELD_REGISTRY.length, ...STUDY_FIELD_REGIS
   const [status, requiresInputs] = AUDIT_STATUS_BY_KEY[entry[0]] || [entry[7] || "CALCULADO", entry[8] ?? true];
   return [...entry.slice(0, 7), status, requiresInputs];
 }), ...AUDIT_MANIFEST_FIELDS.filter(([key]) => !STUDY_FIELD_REGISTRY.some(([registered]) => registered === key)));
+if (globalThis.CREDICLASS_TEMPLATE_MANIFEST_FIELDS) {
+  STUDY_FIELD_REGISTRY.splice(0, STUDY_FIELD_REGISTRY.length, ...globalThis.CREDICLASS_TEMPLATE_MANIFEST_FIELDS.map(([key, unit, scope, status, requiresInputs]) => [key, key, "manifest", "manifest", unit, scope, "manifest", status, requiresInputs]));
+}
 
 let financialStudyAuditRuntime = {};
 

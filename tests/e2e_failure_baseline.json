@@ -3,7 +3,6 @@
   "description": "Nodeids parametrizados ainda não entregues; cada item deve ser removido quando ficar verde.",
   "expected_failed_tests": [
     "test_template_audit_real_values::test_registry_declares_every_required_key",
-    "test_template_audit_real_values::test_registry_entries_are_complete",
     "test_template_audit_real_values::test_every_registry_key_is_rendered_and_every_rendered_key_is_registered[real_ef1043]",
     "test_template_audit_real_values::test_every_registry_key_is_rendered_and_every_rendered_key_is_registered[two_quotas_same_scenario]",
     "test_template_audit_real_values::test_every_value_cell_of_the_summary_is_keyed",
@@ -28,7 +27,6 @@
     "test_template_audit_real_values::test_two_quotas_in_the_same_scenario_are_audited_individually",
     "test_template_audit_real_values::test_templates_tab_shows_only_snapshot_values_without_recalculating",
     "test_template_audit_real_values::test_templates_tab_distinguishes_error_empty_and_offers_retry",
-    "test_template_audit_real_values::test_templates_tab_is_read_only",
-    "test_template_audit_real_values::test_approval_is_blocked_when_page_commit_differs_from_server"
+    "test_template_audit_real_values::test_templates_tab_shows_only_snapshot_values_without_recalculating"
   ]
 }

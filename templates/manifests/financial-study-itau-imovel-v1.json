@@ -29,12 +29,23 @@
     {"key":"quadro_resumo.cota.lance_manual","unit":"R$","scope":"cota","status":"INFORMADO PELO OPERADOR","requires_inputs":false},
     {"key":"quadro_resumo.cota.lance_embutido","unit":"R$","scope":"cota","status":"EXTRAÍDO DO MOTOR","requires_inputs":false},
     {"key":"quadro_resumo.cota.lance_total","unit":"R$","scope":"cota","status":"CALCULADO","requires_inputs":true},
-    {"key":"quadro_resumo.cota.saldo_devedor","unit":"R$","scope":"cota","status":"EXTRAÍDO DO MOTOR","requires_inputs":false},
+    {"key":"quadro_resumo.cota.saldo_devedor","unit":"R$","scope":"cota","status":"CALCULADO","requires_inputs":true,"formula":"carta contratada × (1 + taxa ADM total + fundo de reserva total)"},
     {"key":"quadro_resumo.cota.prazo","unit":"meses","scope":"cota","status":"EXTRAÍDO DO MOTOR","requires_inputs":false},
     {"key":"quadro_resumo.perfil.percentual","unit":"%","scope":"perfil","status":"CALCULADO","requires_inputs":true},
     {"key":"quadro_resumo.perfil.recurso_proprio","unit":"R$","scope":"perfil","status":"CALCULADO","requires_inputs":true},
     {"key":"quadro_resumo.perfil.carta_disponivel","unit":"R$","scope":"perfil","status":"CALCULADO","requires_inputs":true},
     {"key":"quadro_resumo.perfil.parcela_reduzida","unit":"R$","scope":"perfil","status":"CALCULADO","requires_inputs":true},
-    {"key":"quadro_resumo.perfil.prazo","unit":"meses","scope":"perfil","status":"CALCULADO","requires_inputs":true}
+    {"key":"quadro_resumo.perfil.prazo","unit":"meses","scope":"perfil","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cenario.carta_contratada","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cenario.credito_liquido","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cenario.lance_manual","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cenario.lance_embutido","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cenario.lance_total","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cenario.parcela_inicial","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cenario.parcela_pos","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cenario.saldo_devedor","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cenario.prazo","unit":"meses","scope":"cenario","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cenario.taxa_adm_valor","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cenario.fundo_reserva_valor","unit":"R$","scope":"cenario","status":"CALCULADO","requires_inputs":true}
   ]
 }
