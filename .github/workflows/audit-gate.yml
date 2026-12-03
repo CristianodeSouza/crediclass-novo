@@ -3,7 +3,7 @@ name: Template audit gate
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'fix/**']
 
 jobs:
   backend-audit-contract:
