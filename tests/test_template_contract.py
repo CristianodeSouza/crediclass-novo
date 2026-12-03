@@ -40,6 +40,14 @@ def test_rendered_audit_keys_cover_core_summary_and_quota_values():
 
 def test_audit_cell_has_deterministic_id_numeric_value_and_display_contract():
     assert 'function auditCell(' in APP_JS
+    assert 'function auditIdFor(' in APP_JS
+    assert 'group, scenario, quotaIndex' in APP_JS
     assert 'data-audit-id' in APP_JS
     assert 'data-audit-value' in APP_JS
-    assert 'data-audit-inputs' in APP_JS
+    assert 'data-audit-inputs' not in APP_JS
+    assert 'data-audit-status' not in APP_JS
+
+
+def test_audit_cell_uses_strict_display_contract():
+    assert 'String(display ?? "").trim()' in APP_JS
+    assert 'textContent' in APP_JS

@@ -772,17 +772,20 @@ function auditNumeric(value) {
   return value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
 }
 
-function auditCell({ key, id = key, value = null, display = "", inputs = [], source = "Estudo Financeiro", formula = "Valor exibido pelo Estudo Financeiro", unit = "", scope = "", status = "EXTRAÍDO DO MOTOR", metadata = {} } = {}) {
+function auditIdFor({ key, group = "consolidado", scenario = "consolidado", quotaIndex = 0 } = {}) {
+  return [key || "", group || "consolidado", scenario || "consolidado", quotaIndex || 0].join(":");
+}
+
+function auditCell({ key, id, value = null, display = "", inputs = [], source = "Estudo Financeiro", formula = "Valor exibido pelo Estudo Financeiro", unit = "", scope = "", status = "EXTRAÍDO DO MOTOR", metadata = {}, group, scenario, quotaIndex } = {}) {
   const numericValue = auditNumeric(value);
   const text = String(display ?? "").trim();
+  const auditId = id || auditIdFor({ key, group, scenario, quotaIndex });
   const attrs = [
     `data-audit-key="${escapeHtml(String(key || ""))}"`,
-    `data-audit-id="${escapeHtml(String(id || key || ""))}"`,
+    `data-audit-id="${escapeHtml(String(auditId))}"`,
     `data-audit-value="${numericValue == null ? "" : numericValue}"`,
-    `data-audit-inputs="${escapeHtml(JSON.stringify(inputs || []))}"`,
-    `data-audit-status="${escapeHtml(String(status || "EXTRAÍDO DO MOTOR"))}"`,
   ].join(" ");
-  return { key, id, value: numericValue, display: text, inputs: inputs || [], source, formula, unit, scope, status, attrs, ...metadata };
+  return { key, id: auditId, value: numericValue, display: text, inputs: inputs || [], source, formula, unit, scope, status, attrs, ...metadata };
 }
 
 function registerRenderedAuditValue(key, display, value, inputs = {}, source = "Estudo Financeiro", formula = "Valor exibido pelo Estudo Financeiro", unit = "", scope = "", metadata = {}) {

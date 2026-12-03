@@ -49,4 +49,4 @@ jobs:
       - name: Playwright E2E audit
         uses: docker://mcr.microsoft.com/playwright:v1.52.0-noble
         with:
-          args: bash -lc "cd /github/workspace && pip install -r requirements.txt pytest && pytest -q tests/test_template_audit_real_values.py"
+          args: bash -lc "cd /github/workspace && python3 -m pip install -r requirements.txt pytest && pytest -q tests/test_template_audit_real_values.py"
