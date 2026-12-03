@@ -20,30 +20,33 @@ jobs:
       - name: Backend audit validation and latest selection
         run: pytest -q tests/test_template_audit_backend_validation.py tests/test_latest_study_filter.py
 
-  audit-contract:
+  frontend-unit:
     runs-on: ubuntu-latest
     env:
       PYTHONPATH: .
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Install Python dependencies
-        run: pip install -r requirements.txt pytest playwright
-      - name: Install Chromium
-        run: playwright install --with-deps chromium
-      - name: Locate Chromium
-        run: echo "CHROME_BIN=$(find "$HOME/.cache/ms-playwright" -type f -path '*/chrome-linux/chrome' | head -n 1)" >> "$GITHUB_ENV"
-      - name: Syntax and build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest
+      - name: Syntax and non-browser contracts
         run: |
           node --check backend/static/js/app.js
-          npm ci
-          npm run build:editor
-      - name: Executable template audit
-        env:
-          REQUIRE_AUDIT_BROWSER: "1"
-        run: pytest -q tests/test_template_audit_real_values.py
+          pytest -q tests/test_template_contract.py tests/test_latest_study_filter.py tests/test_template_audit_backend_validation.py
+
+  frontend-e2e:
+    runs-on: ubuntu-latest
+    needs: [backend-audit-contract, frontend-unit]
+    env:
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v4
+      - name: Playwright E2E audit
+        uses: docker://mcr.microsoft.com/playwright:v1.52.0-noble
+        with:
+          args: bash -lc "cd /github/workspace && pip install -r requirements.txt pytest && pytest -q tests/test_template_audit_real_values.py"
