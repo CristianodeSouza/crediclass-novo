@@ -790,6 +790,14 @@ function auditDisplay(value, unit) {
   return String(value);
 }
 
+function auditInputsAreComplete(inputs) {
+  return inputs && !Array.isArray(inputs) && typeof inputs === "object" && Object.keys(inputs).length > 0
+    && Object.values(inputs).every((operand) => {
+      if (operand && typeof operand === "object" && "value" in operand) return Number.isFinite(Number(operand.value));
+      return Number.isFinite(Number(operand));
+    });
+}
+
 function auditCell({ key, id, value, inputs, source, formula, unit, scope, status, metadata = {}, group, scenario, quotaIndex } = {}) {
   const definition = STUDY_FIELD_REGISTRY.find(([entryKey]) => entryKey === key);
   if (!definition) throw new Error(`Chave de auditoria fora do manifesto: ${key || "(vazia)"}`);
@@ -797,7 +805,7 @@ function auditCell({ key, id, value, inputs, source, formula, unit, scope, statu
   const definitionScope = definition[5] || "";
   if (unit && unit !== definitionUnit) throw new Error(`Unidade divergente para ${key}.`);
   if (scope && scope !== definitionScope) throw new Error(`Escopo divergente para ${key}.`);
-  if (!source || !formula || !status || (status === "CALCULADO" || status === "ESTIMADO") && !inputs) throw new Error(`Metadados incompletos para ${key}.`);
+  if (!source || !formula || !status || (status === "CALCULADO" || status === "ESTIMADO") && !auditInputsAreComplete(inputs)) throw new Error(`Metadados incompletos para ${key}.`);
   if (inputs != null && (Array.isArray(inputs) || typeof inputs !== "object")) throw new Error(`inputs deve ser um objeto para ${key}.`);
   const numericValue = typeof value === "number" ? auditNumeric(value) : null;
   if (numericValue == null) throw new Error(`Valor ausente ou não numérico para ${key}.`);
