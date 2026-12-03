@@ -793,7 +793,8 @@ function auditDisplay(value, unit) {
 function auditInputsAreComplete(inputs) {
   return inputs && !Array.isArray(inputs) && typeof inputs === "object" && Object.keys(inputs).length > 0
     && Object.values(inputs).every((operand) => {
-      if (operand && typeof operand === "object" && "value" in operand) return Number.isFinite(Number(operand.value));
+      if (operand === null || operand === undefined) return false;
+      if (operand && typeof operand === "object" && "value" in operand) return operand.value !== null && operand.value !== undefined && Number.isFinite(Number(operand.value));
       return Number.isFinite(Number(operand));
     });
 }
