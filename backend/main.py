@@ -7,6 +7,7 @@ from functools import lru_cache
 import hashlib
 import hmac
 import json
+from html.parser import HTMLParser
 import logging
 import math
 import os
@@ -44,6 +45,66 @@ from .piperun import PIPERUN_STAGES, activate_custom_form_public_link, assign_pi
 from .models import GrupoCreateRequest, GrupoCreateResponse, GrupoDetalhe, GrupoUpdateRequest, GruposResponse, HistoricoBatchUpdateRequest, HistoricoUpdateRequest, SuccessResponse, ViabilidadeRequest
 from .sheets_client import clear_rows_cache, create_grupo, delete_grupo, export_sheet_csv, get_cached_grupos_defasagem, get_grupo, list_grupos, list_grupos_detalhe, list_grupos_detalhe_by_ids, motor360_cache_status, read_piperun_opportunities, update_grupo, update_historico_mensal, update_historico_mensal_lote, upsert_piperun_opportunities, warm_grupos_defasagem_cache_async, warm_motor360_cache_async
 from .viabilidade import compatible_tipo_bem
+
+
+class _AuditHTMLParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.entries = []
+        self._active = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        audit_id = attrs.get("data-audit-id")
+        if audit_id:
+            self._active = {"id": audit_id, "text": []}
+
+    def handle_data(self, data):
+        if self._active is not None:
+            self._active["text"].append(data)
+
+    def handle_endtag(self, tag):
+        if self._active is not None:
+            self._active["textContent"] = "".join(self._active["text"]).strip()
+            self.entries.append(self._active)
+            self._active = None
+
+
+def _validate_template_audit_snapshot(snapshot: dict, document_html: str = "") -> list[str]:
+    if snapshot.get("template_id") != "financial-study-itau-imovel-v1":
+        return []
+    manifest_path = Path(__file__).resolve().parent.parent / "templates" / "manifests" / "financial-study-itau-imovel-v1.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    audit_values = snapshot.get("audit_values")
+    errors = []
+    if not isinstance(audit_values, dict) or not audit_values:
+        return ["audit_values ausente ou vazio"]
+    keys = {str(entry.get("key") or "") for entry in audit_values.values() if isinstance(entry, dict)}
+    missing = [field["key"] for field in manifest["fields"] if field["scope"] == "consolidado" and field["key"] not in keys]
+    errors.extend(f"chave obrigatória ausente: {key}" for key in missing)
+    for audit_id, entry in audit_values.items():
+        if not isinstance(entry, dict):
+            errors.append(f"entrada inválida: {audit_id}")
+            continue
+        if not entry.get("display") or not entry.get("unit") or not entry.get("scope") or not entry.get("status"):
+            errors.append(f"metadados incompletos: {audit_id}")
+        if isinstance(entry.get("value"), bool) or not isinstance(entry.get("value"), (int, float)):
+            errors.append(f"value deve ser numérico: {audit_id}")
+        if entry.get("status") in {"CALCULADO", "ESTIMADO"} and not entry.get("inputs"):
+            errors.append(f"operandos ausentes: {audit_id}")
+    parser = _AuditHTMLParser()
+    parser.feed(document_html or "")
+    html_ids = [item["id"] for item in parser.entries]
+    if len(html_ids) != len(set(html_ids)):
+        errors.append("data-audit-id duplicado no document_html")
+    snapshot_ids = set(audit_values)
+    for item in parser.entries:
+        if item["id"] not in snapshot_ids:
+            errors.append(f"data-audit-id ausente no snapshot: {item['id']}")
+        entry = audit_values.get(item["id"])
+        if entry and str(entry.get("display", "")).strip() != item["textContent"]:
+            errors.append(f"display diferente do textContent: {item['id']}")
+    return errors
 
 # Uvicorn's default configuration does not attach a handler to the root
 # logger. Configure application logs explicitly so Render captures them.
@@ -358,6 +419,9 @@ class FinancialStudyAgreementRequest(BaseModel):
 def approve_financial_study(payload: FinancialStudyApprovalRequest, request: Request):
     username = request.state.auth_user
     try:
+        audit_errors = _validate_template_audit_snapshot(payload.snapshot, payload.document_html)
+        if audit_errors:
+            return JSONResponse(status_code=422, content={"success": False, "error": "Auditoria do template incompleta.", "audit_errors": audit_errors})
         created = financial_studies.create_study(
             client_name=payload.client_name,
             approved_by=request.state.auth_session["name"],
@@ -387,7 +451,7 @@ def list_financial_studies(request: Request, query: str = Query(default="", max_
         return JSONResponse(status_code=503, content={"success": False, "error": "Não foi possível carregar o histórico de estudos."})
 
 
-_LATEST_STUDY_CACHE: dict[tuple[str, str, str, str, bool], tuple[float, dict | None]] = {}
+_LATEST_STUDY_CACHE: dict[tuple[str, str, str, str, bool], tuple[float, dict | None, dict]] = {}
 
 
 @app.get("/api/financial-studies/latest")
@@ -397,17 +461,37 @@ def latest_financial_study(request: Request, administrator: str = Query(default=
     now = time.monotonic()
     cached = _LATEST_STUDY_CACHE.get(cache_key)
     if cached and now - cached[0] < 30:
-        return {"success": True, "study": cached[1], "cached": True}
+        return {"success": True, "study": cached[1], "audit_selection": cached[2], "cached": True}
     try:
         candidates = financial_studies.list_studies(limit=200, include_snapshot=True)
         wanted_admin, wanted_type, wanted_template, wanted_status, wanted_require_audit = cache_key
         if wanted_template:
             candidates = [item for item in candidates if str((item.get("snapshot") or {}).get("template_id") or "").strip().casefold() == wanted_template]
+        eligible_shape = []
+        for item in candidates:
+            snapshot = item.get("snapshot") or {}
+            item_admin = str(snapshot.get("administrator") or "").strip().casefold()
+            item_type = str(snapshot.get("asset_type") or "").strip().casefold()
+            item_status = str(item.get("status") or snapshot.get("status") or "").strip().casefold()
+            if wanted_admin and item_admin != wanted_admin:
+                continue
+            if wanted_type and item_type != wanted_type:
+                continue
+            if wanted_status and item_status != wanted_status:
+                continue
+            eligible_shape.append(item)
+        ignored = [item for item in eligible_shape if not isinstance((item.get("snapshot") or {}).get("audit_values"), dict) or not (item.get("snapshot") or {}).get("audit_values")]
+        ignored.sort(key=lambda item: str(item.get("approved_at") or ""), reverse=True)
+        audit_selection = {
+            "required": wanted_require_audit,
+            "ignored_count": len(ignored) if wanted_require_audit else 0,
+            "most_recent_ignored_id": ignored[0].get("id") if wanted_require_audit and ignored else None,
+        }
         result = financial_studies.select_latest_snapshot_study(candidates, administrator=wanted_admin, asset_type=wanted_type, status=wanted_status, require_audit=wanted_require_audit)
         if result:
             result = financial_studies.get_study(result["id"])
-        _LATEST_STUDY_CACHE[cache_key] = (now, result)
-        return {"success": True, "study": result, "cached": False}
+        _LATEST_STUDY_CACHE[cache_key] = (now, result, audit_selection)
+        return {"success": True, "study": result, "audit_selection": audit_selection, "cached": False}
     except RuntimeError as error:
         return JSONResponse(status_code=503, content={"success": False, "error": str(error)})
     except Exception:
