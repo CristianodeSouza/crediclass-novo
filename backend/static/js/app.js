@@ -772,20 +772,49 @@ function auditNumeric(value) {
   return value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
 }
 
-function auditIdFor({ key, group = "consolidado", scenario = "consolidado", quotaIndex = 0 } = {}) {
-  return [key || "", group || "consolidado", scenario || "consolidado", quotaIndex || 0].join(":");
+function auditIdFor({ key, group, scenario, quotaIndex } = {}) {
+  const definition = STUDY_FIELD_REGISTRY.find(([entryKey]) => entryKey === key);
+  if (!definition) throw new Error(`Chave de auditoria fora do manifesto: ${key || "(vazia)"}`);
+  const scope = definition[5] || "";
+  if (["cota", "perfil"].some((value) => scope.includes(value)) && (!group || !scenario || !Number.isInteger(quotaIndex))) {
+    throw new Error(`Contexto incompleto para ${key}: grupo, cenário e índice da cota são obrigatórios.`);
+  }
+  return [key, group || "consolidado", scenario || "consolidado", quotaIndex ?? 0].join(":");
 }
 
-function auditCell({ key, id, value = null, display = "", inputs = [], source = "Estudo Financeiro", formula = "Valor exibido pelo Estudo Financeiro", unit = "", scope = "", status = "EXTRAÍDO DO MOTOR", metadata = {}, group, scenario, quotaIndex } = {}) {
-  const numericValue = auditNumeric(value);
-  const text = String(display ?? "").trim();
+function auditDisplay(value, unit) {
+  if (!Number.isFinite(Number(value))) throw new Error("Valor de auditoria deve ser numérico.");
+  if (unit === "R$") return formatMoney(value);
+  if (unit === "%" || unit === "% a.a.") return formatPercent(value);
+  if (unit === "meses") return `${new Intl.NumberFormat("pt-BR").format(Number(value))} meses`;
+  return String(value);
+}
+
+function auditCell({ key, id, value, inputs, source, formula, unit, scope, status, metadata = {}, group, scenario, quotaIndex } = {}) {
+  const definition = STUDY_FIELD_REGISTRY.find(([entryKey]) => entryKey === key);
+  if (!definition) throw new Error(`Chave de auditoria fora do manifesto: ${key || "(vazia)"}`);
+  const definitionUnit = definition[4] || "";
+  const definitionScope = definition[5] || "";
+  if (unit && unit !== definitionUnit) throw new Error(`Unidade divergente para ${key}.`);
+  if (scope && scope !== definitionScope) throw new Error(`Escopo divergente para ${key}.`);
+  if (!source || !formula || !status || (status === "CALCULADO" || status === "ESTIMADO") && !inputs) throw new Error(`Metadados incompletos para ${key}.`);
+  if (inputs != null && (Array.isArray(inputs) || typeof inputs !== "object")) throw new Error(`inputs deve ser um objeto para ${key}.`);
+  const numericValue = typeof value === "number" ? auditNumeric(value) : null;
+  if (numericValue == null) throw new Error(`Valor ausente ou não numérico para ${key}.`);
+  const text = auditDisplay(numericValue, definitionUnit);
   const auditId = id || auditIdFor({ key, group, scenario, quotaIndex });
+  const allowedMetadata = Object.fromEntries(Object.entries(metadata).filter(([name]) => ["formula_applied", "functionName", "registry_version"].includes(name)));
   const attrs = [
     `data-audit-key="${escapeHtml(String(key || ""))}"`,
     `data-audit-id="${escapeHtml(String(auditId))}"`,
     `data-audit-value="${numericValue == null ? "" : numericValue}"`,
   ].join(" ");
-  return { key, id: auditId, value: numericValue, display: text, inputs: inputs || [], source, formula, unit, scope, status, attrs, ...metadata };
+  return { ...allowedMetadata, key, id: auditId, value: numericValue, display: text, inputs: inputs || {}, source, formula, unit: definitionUnit, scope: definitionScope, status, attrs };
+}
+
+function createAuditCollector() {
+  const values = {};
+  return { mark(spec) { const cell = auditCell(spec); if (values[cell.id]) throw new Error(`data-audit-id duplicado: ${cell.id}`); values[cell.id] = cell; return cell; }, values };
 }
 
 function registerRenderedAuditValue(key, display, value, inputs = {}, source = "Estudo Financeiro", formula = "Valor exibido pelo Estudo Financeiro", unit = "", scope = "", metadata = {}) {

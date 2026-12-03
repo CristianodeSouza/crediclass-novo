@@ -37,6 +37,7 @@ jobs:
       - name: Syntax and non-browser contracts
         run: |
           node --check backend/static/js/app.js
+          node tests/audit_cell_behavior.test.mjs
           pytest -q tests/test_template_contract.py tests/test_latest_study_filter.py tests/test_template_audit_backend_validation.py
 
   frontend-e2e:
@@ -46,7 +47,17 @@ jobs:
       PYTHONPATH: .
     steps:
       - uses: actions/checkout@v4
-      - name: Playwright E2E audit
-        uses: docker://mcr.microsoft.com/playwright:v1.52.0-noble
+      - uses: actions/setup-python@v5
         with:
-          args: bash -lc "cd /github/workspace && python3 -m pip install -r requirements.txt pytest && pytest -q tests/test_template_audit_real_values.py"
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies and Chromium
+        run: |
+          python -m pip install -r requirements.txt pytest
+          npx playwright install --with-deps chromium
+      - name: Playwright E2E audit
+        env:
+          REQUIRE_AUDIT_BROWSER: "1"
+        run: pytest -q tests/test_template_audit_real_values.py
