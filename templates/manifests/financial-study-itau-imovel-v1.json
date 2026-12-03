@@ -1,0 +1,39 @@
+{
+  "template_id": "financial-study-itau-imovel-v1",
+  "version": "2.0",
+  "prazo_policy": {
+    "summary": "weighted_average_by_quota",
+    "sorteio": "weighted_average_of_remaining_term_minus_one",
+    "quota": "individual_remaining_term",
+    "projection": "projection_specific_term"
+  },
+  "fields": [
+    {"key":"quadro_resumo.carta_credito","unit":"R$","scope":"consolidado","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.credito_liquido","unit":"R$","scope":"consolidado","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.lance_embutido","unit":"R$","scope":"consolidado","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.lance_manual","unit":"R$","scope":"consolidado","status":"INFORMADO PELO OPERADOR","requires_inputs":true},
+    {"key":"quadro_resumo.lance_total","unit":"R$","scope":"consolidado","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.parcela_inicial","unit":"R$","scope":"consolidado","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.prazo_medio","unit":"meses","scope":"consolidado","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.taxa_adm_ano","unit":"% a.a.","scope":"consolidado","status":"ESTIMADO","requires_inputs":true},
+    {"key":"quadro_resumo.taxa_adm_total","unit":"%","scope":"consolidado","status":"EXTRAÍDO DO MOTOR","requires_inputs":true},
+    {"key":"quadro_resumo.taxa_adm_valor","unit":"R$","scope":"consolidado","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.fundo_reserva_ano","unit":"% a.a.","scope":"consolidado","status":"ESTIMADO","requires_inputs":true},
+    {"key":"quadro_resumo.fundo_reserva_total","unit":"%","scope":"consolidado","status":"EXTRAÍDO DO MOTOR","requires_inputs":true},
+    {"key":"quadro_resumo.prazo_sorteio_geral","unit":"meses","scope":"consolidado","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cota.carta_contratada","unit":"R$","scope":"cota","status":"EXTRAÍDO DO MOTOR","requires_inputs":false},
+    {"key":"quadro_resumo.cota.credito_liquido","unit":"R$","scope":"cota","status":"EXTRAÍDO DO MOTOR","requires_inputs":false},
+    {"key":"quadro_resumo.cota.parcela_inicial","unit":"R$","scope":"cota","status":"EXTRAÍDO DO MOTOR","requires_inputs":false},
+    {"key":"quadro_resumo.cota.parcela_pos","unit":"R$","scope":"cota","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cota.lance_manual","unit":"R$","scope":"cota","status":"INFORMADO PELO OPERADOR","requires_inputs":false},
+    {"key":"quadro_resumo.cota.lance_embutido","unit":"R$","scope":"cota","status":"EXTRAÍDO DO MOTOR","requires_inputs":false},
+    {"key":"quadro_resumo.cota.lance_total","unit":"R$","scope":"cota","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.cota.saldo_devedor","unit":"R$","scope":"cota","status":"EXTRAÍDO DO MOTOR","requires_inputs":false},
+    {"key":"quadro_resumo.cota.prazo","unit":"meses","scope":"cota","status":"EXTRAÍDO DO MOTOR","requires_inputs":false},
+    {"key":"quadro_resumo.perfil.percentual","unit":"%","scope":"perfil","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.perfil.recurso_proprio","unit":"R$","scope":"perfil","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.perfil.carta_disponivel","unit":"R$","scope":"perfil","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.perfil.parcela_reduzida","unit":"R$","scope":"perfil","status":"CALCULADO","requires_inputs":true},
+    {"key":"quadro_resumo.perfil.prazo","unit":"meses","scope":"perfil","status":"CALCULADO","requires_inputs":true}
+  ]
+}
