@@ -1777,6 +1777,17 @@ function renderFinancialStudyProjection() {
       if (!entry || !profile || !Number.isFinite(percentage) || !Number.isFinite(totalBid)) return [];
       const embedded = entry.embedded;
       const clientResources = Number(profile.ideal || 0);
+      const quotas = Math.max(1, Number(entry.quotas) || 1);
+      const rawTerm = Number(entry.item.prazo_restante);
+      const initialInstallment = Number(entry.installment || 0) / quotas;
+      const balance = Number(entry.balance || 0) / quotas;
+      const totalBidPerQuota = totalBid / quotas;
+      const reducedInstallment = calculatePostContemplationInstallmentRaw(
+        balance,
+        initialInstallment,
+        totalBidPerQuota,
+        rawTerm,
+      );
       const groupLabel = `Grupo ${entry.item.grupo || entry.item.grupo_id || "-"} · ${scenarioId === "with_embedded" ? "Com embutido" : "Sem embutido"}`;
       return Array.from({ length: entry.quotas }, (_, index) => ({
         scenarioId,
@@ -1787,8 +1798,8 @@ function renderFinancialStudyProjection() {
         clientResources: clientResources / entry.quotas,
         contractedCredit: entry.grossCreditPerQuota,
         credit: entry.credit / entry.quotas,
-        installment: entry.installment / entry.quotas,
-        term: Number.isFinite(Number(entry.item.prazo_restante)) ? Math.max(0, Number(entry.item.prazo_restante) - 1) : null,
+        installment: reducedInstallment == null ? initialInstallment : reducedInstallment,
+        term: Number.isFinite(rawTerm) ? Math.max(0, rawTerm - 1) : null,
       }));
     });
   });
@@ -1812,20 +1823,20 @@ function renderFinancialStudyProjection() {
       }));
     });
   });
-  const tableFor = (rows, label) => {
+  const tableFor = (rows, label, installmentLabel) => {
     if (!rows.length) return '<p class="financial-study-part10-empty">Não há dados do Motor 360 para esta seleção.</p>';
-    const rowMarkup = rows.map((row) => `<tr><th scope="row" data-label="Grupo"><span class="financial-study-motor-value">${escapeHtml(row.groupLabel)}</span></th><td data-label="Percentual ideal">${formatPercent(row.percentage)}</td><td data-label="Lance total ideal">${formatMoney(row.totalBid)}</td><td data-label="Pago carta">${formatMoney(row.embedded)}</td><td data-label="Pago recurso próprio">${formatMoney(row.clientResources)}</td><td data-label="Carta contratada">${formatMoney(row.contractedCredit)}</td><td data-label="Crédito líquido">${formatMoney(row.credit)}</td><td data-label="Parcela inicial (sem seguro)">${formatMoney(row.installment)}</td><td data-label="Prazo restante">${row.term == null || row.term === "" ? "Não informado" : `${escapeHtml(String(row.term))} meses`}</td></tr>`).join("");
-    const mobileRows = rows.map((row) => `<article class="financial-study-part10-card"><h4><span class="financial-study-motor-value">${escapeHtml(row.groupLabel)}</span><small>${row.scenarioId === "with_embedded" ? "Com embutido" : "Sem embutido"}</small></h4><dl><div><dt>Percentual ideal</dt><dd>${formatPercent(row.percentage)}</dd></div><div><dt>Lance total ideal</dt><dd>${formatMoney(row.totalBid)}</dd></div><div><dt>Pago carta</dt><dd>${formatMoney(row.embedded)}</dd></div><div><dt>Pago recurso próprio</dt><dd>${formatMoney(row.clientResources)}</dd></div><div><dt>Carta contratada</dt><dd>${formatMoney(row.contractedCredit)}</dd></div><div><dt>Crédito líquido</dt><dd>${formatMoney(row.credit)}</dd></div><div><dt>Parcela inicial</dt><dd>${formatMoney(row.installment)}</dd></div><div><dt>Prazo restante</dt><dd>${row.term == null || row.term === "" ? "Não informado" : `${escapeHtml(String(row.term))} meses`}</dd></div></dl></article>`).join("");
+    const rowMarkup = rows.map((row) => `<tr><th scope="row" data-label="Grupo"><span class="financial-study-motor-value">${escapeHtml(row.groupLabel)}</span></th><td data-label="Percentual ideal">${formatPercent(row.percentage)}</td><td data-label="Lance total ideal">${formatMoney(row.totalBid)}</td><td data-label="Pago carta">${formatMoney(row.embedded)}</td><td data-label="Pago recurso próprio">${formatMoney(row.clientResources)}</td><td data-label="Carta contratada">${formatMoney(row.contractedCredit)}</td><td data-label="Crédito líquido">${formatMoney(row.credit)}</td><td data-label="${escapeHtml(installmentLabel)}">${formatMoney(row.installment)}</td><td data-label="Prazo restante">${row.term == null || row.term === "" ? "Não informado" : `${escapeHtml(String(row.term))} meses`}</td></tr>`).join("");
+    const mobileRows = rows.map((row) => `<article class="financial-study-part10-card"><h4><span class="financial-study-motor-value">${escapeHtml(row.groupLabel)}</span><small>${row.scenarioId === "with_embedded" ? "Com embutido" : "Sem embutido"}</small></h4><dl><div><dt>Percentual ideal</dt><dd>${formatPercent(row.percentage)}</dd></div><div><dt>Lance total ideal</dt><dd>${formatMoney(row.totalBid)}</dd></div><div><dt>Pago carta</dt><dd>${formatMoney(row.embedded)}</dd></div><div><dt>Pago recurso próprio</dt><dd>${formatMoney(row.clientResources)}</dd></div><div><dt>Carta contratada</dt><dd>${formatMoney(row.contractedCredit)}</dd></div><div><dt>Crédito líquido</dt><dd>${formatMoney(row.credit)}</dd></div><div><dt>${escapeHtml(installmentLabel)}</dt><dd>${formatMoney(row.installment)}</dd></div><div><dt>Prazo restante</dt><dd>${row.term == null || row.term === "" ? "Não informado" : `${escapeHtml(String(row.term))} meses`}</dd></div></dl></article>`).join("");
     const totals = rows.reduce((sum, row) => ({ bid: sum.bid + row.totalBid, embedded: sum.embedded + row.embedded, own: sum.own + row.clientResources, contractedCredit: sum.contractedCredit + row.contractedCredit, credit: sum.credit + row.credit, installment: sum.installment + row.installment }), { bid: 0, embedded: 0, own: 0, contractedCredit: 0, credit: 0, installment: 0 });
     const subtotalRows = `<tr class="financial-study-part10-total"><th scope="row">Total consolidado · ${rows.length} ${rows.length === 1 ? "item" : "itens"}</th><td>—</td><td>${formatMoney(totals.bid)}</td><td>${formatMoney(totals.embedded)}</td><td>${formatMoney(totals.own)}</td><td>${formatMoney(totals.contractedCredit)}</td><td>${formatMoney(totals.credit)}</td><td>${formatMoney(totals.installment)}</td><td>—</td></tr>`;
-    const mobileTotals = `<article class="financial-study-part10-card financial-study-part10-card-total"><h4>Total consolidado · ${rows.length} ${rows.length === 1 ? "item" : "itens"}</h4><dl><div><dt>Lance total</dt><dd>${formatMoney(totals.bid)}</dd></div><div><dt>Pago carta</dt><dd>${formatMoney(totals.embedded)}</dd></div><div><dt>Recurso próprio</dt><dd>${formatMoney(totals.own)}</dd></div><div><dt>Carta contratada</dt><dd>${formatMoney(totals.contractedCredit)}</dd></div><div><dt>Crédito líquido</dt><dd>${formatMoney(totals.credit)}</dd></div><div><dt>Parcela inicial</dt><dd>${formatMoney(totals.installment)}</dd></div></dl></article>`;
-    return `<div class="financial-study-part10-table-wrap" role="region" aria-label="${escapeHtml(label)}" tabindex="0"><table class="financial-study-part10-table"><thead><tr><th scope="col">Grupo</th><th scope="col">Percentual ideal</th><th scope="col">Lance total ideal</th><th scope="col">Pago carta</th><th scope="col">Pago recurso próprio</th><th scope="col">Carta contratada</th><th scope="col">Crédito líquido</th><th scope="col">Parcela inicial (sem seguro)</th><th scope="col">Prazo restante</th></tr></thead><tbody>${rowMarkup}${subtotalRows}</tbody></table></div><div class="financial-study-part10-mobile">${mobileRows}${mobileTotals}</div>`;
+    const mobileTotals = `<article class="financial-study-part10-card financial-study-part10-card-total"><h4>Total consolidado · ${rows.length} ${rows.length === 1 ? "item" : "itens"}</h4><dl><div><dt>Lance total</dt><dd>${formatMoney(totals.bid)}</dd></div><div><dt>Pago carta</dt><dd>${formatMoney(totals.embedded)}</dd></div><div><dt>Recurso próprio</dt><dd>${formatMoney(totals.own)}</dd></div><div><dt>Carta contratada</dt><dd>${formatMoney(totals.contractedCredit)}</dd></div><div><dt>Crédito líquido</dt><dd>${formatMoney(totals.credit)}</dd></div><div><dt>${escapeHtml(installmentLabel)}</dt><dd>${formatMoney(totals.installment)}</dd></div></dl></article>`;
+    return `<div class="financial-study-part10-table-wrap" role="region" aria-label="${escapeHtml(label)}" tabindex="0"><table class="financial-study-part10-table"><thead><tr><th scope="col">Grupo</th><th scope="col">Percentual ideal</th><th scope="col">Lance total ideal</th><th scope="col">Pago carta</th><th scope="col">Pago recurso próprio</th><th scope="col">Carta contratada</th><th scope="col">Crédito líquido</th><th scope="col">${escapeHtml(installmentLabel)}</th><th scope="col">Prazo restante</th></tr></thead><tbody>${rowMarkup}${subtotalRows}</tbody></table></div><div class="financial-study-part10-mobile">${mobileRows}${mobileTotals}</div>`;
   };
   const profileSections = FINANCIAL_STUDY_CONTEMPLATION_PROFILES.map((profile) => {
     const rows = profileProjectionRows(profile.id);
-    return `<section class="financial-study-part10-profile"><h3>${profile.number}. ${escapeHtml(profile.label)}</h3>${tableFor(rows, `Projeção ${profile.label}`)}</section>`;
+    return `<section class="financial-study-part10-profile"><h3>${profile.number}. ${escapeHtml(profile.label)}</h3>${tableFor(rows, `Projeção ${profile.label}`, "Parcela reduzida após contemplação (sem seguro)")}</section>`;
   }).join("");
-  target.innerHTML = `${reviewBanner}<section class="financial-study-part10-lottery"><h3>1. Sorteio Geral</h3>${tableFor(lotteryRows, "Projeção de contemplação por sorteio geral")}</section>${profileSections}<p class="financial-study-part10-source-note">Sorteio Geral considera os cenários e quantidades de contratos efetivamente selecionados, sem lance próprio. Nos demais quadros, os percentuais de referência vêm do histórico de lances por grupo; os lances ideais são calculados a partir desses percentuais. Crédito, embutido, parcela inicial e prazo vêm do cenário correspondente. Cada cenário permanece independente e a contemplação não é garantida.</p>`;
+  target.innerHTML = `${reviewBanner}<section class="financial-study-part10-lottery"><h3>1. Sorteio Geral</h3>${tableFor(lotteryRows, "Projeção de contemplação por sorteio geral", "Parcela inicial (sem seguro)")}</section>${profileSections}<p class="financial-study-part10-source-note">Sorteio Geral considera os cenários e quantidades de contratos efetivamente selecionados, sem lance próprio. Nos demais quadros, os percentuais de referência vêm do histórico de lances por grupo; os lances ideais são calculados a partir desses percentuais. Crédito, embutido, parcela reduzida após contemplação e prazo vêm do cenário correspondente. Cada cenário permanece independente e a contemplação não é garantida.</p>`;
 }
 
 function financialStudyAssemblyEvent(schedule, month, eventId) {
