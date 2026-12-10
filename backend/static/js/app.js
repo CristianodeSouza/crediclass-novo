@@ -3293,9 +3293,11 @@ function collectGroupFormHistoryPayloads() {
     .map(([month, item]) => {
       const payload = { mes: month };
       const original = groupFormOriginalHistoryData[month] || {};
+      let changed = false;
       ["maior_lance", "menor_lance", "qtd_contemplacoes"].forEach((field) => {
         if (originalHistoryComparable(field, item?.[field]) !== originalHistoryComparable(field, original?.[field])) {
           payload[field] = item?.[field] ?? null;
+          changed = true;
         }
       });
       if (
@@ -3307,9 +3309,14 @@ function collectGroupFormHistoryPayloads() {
       ) {
         throw new Error(`No mes ${historyMonthLabel(month)}, o menor lance nao pode ser maior que o maior lance.`);
       }
-      return payload;
+      if (changed) {
+        ["maior_lance", "menor_lance", "qtd_contemplacoes"].forEach((field) => {
+          if (!(field in payload)) payload[field] = item?.[field] ?? null;
+        });
+      }
+      return changed ? payload : null;
     })
-    .filter(hasMonthlyHistoryMetrics);
+    .filter(Boolean);
 }
 
 function markHistoryPayloadsSaved(prefix, payloads) {
@@ -3597,33 +3604,32 @@ async function openGroupForm(mode, groupId = null) {
 }
 
 async function saveGroupForm() {
-  const payload = collectGroupFormPayload();
-  let historyPayloads = [];
   try {
-    historyPayloads = collectGroupFormHistoryPayloads();
+    const payload = collectGroupFormPayload();
+    const historyPayloads = collectGroupFormHistoryPayloads();
+    let targetGroupId = payload.grupo;
+    if (groupFormMode === "edit" && groupFormId) {
+      await apiPut(`/grupos/${encodeURIComponent(groupFormId)}`, payload);
+      showToast("Grupo atualizado na Google Sheets.", "success");
+    } else {
+      const result = await apiPost("/grupos", payload);
+      targetGroupId = result.grupo_id || payload.grupo;
+      showToast(`Grupo criado: ${result.grupo_id}`, "success");
+    }
+    if (historyPayloads.length) {
+      setGroupFormHistoryState("success", `Salvando ${historyPayloads.length} mes(es) de historico...`);
+      await apiPut(`/grupos/${encodeURIComponent(targetGroupId)}/historico/lote`, { items: historyPayloads });
+      markHistoryPayloadsSaved("groupFormHistory", historyPayloads);
+      showToast("Historico mensal atualizado na Google Sheets.", "success");
+    }
+    groupFormModal.hide();
+    await loadMapaGrupos();
+    if (historyPayloads.length) {
+      showToast(`${historyPayloads.length} mes(es) de historico salvos na Google Sheets.`, "success");
+    }
   } catch (error) {
-    setGroupFormHistoryState("error", error.message || "Revise os valores do historico.");
-    return;
-  }
-  let targetGroupId = payload.grupo;
-  if (groupFormMode === "edit" && groupFormId) {
-    await apiPut(`/grupos/${encodeURIComponent(groupFormId)}`, payload);
-    showToast("Grupo atualizado na Google Sheets.", "success");
-  } else {
-    const result = await apiPost("/grupos", payload);
-    targetGroupId = result.grupo_id || payload.grupo;
-    showToast(`Grupo criado: ${result.grupo_id}`, "success");
-  }
-  if (historyPayloads.length) {
-    setGroupFormHistoryState("success", `Salvando ${historyPayloads.length} mes(es) de historico...`);
-    await apiPut(`/grupos/${encodeURIComponent(targetGroupId)}/historico/lote`, { items: historyPayloads });
-    markHistoryPayloadsSaved("groupFormHistory", historyPayloads);
-    showToast("Historico mensal atualizado na Google Sheets.", "success");
-  }
-  groupFormModal.hide();
-  await loadMapaGrupos();
-  if (historyPayloads.length) {
-    showToast(`${historyPayloads.length} mes(es) de historico salvos na Google Sheets.`, "success");
+    setGroupFormHistoryState("error", error.message || "Nao foi possivel salvar os dados do grupo na Google Sheets.");
+    showToast(error.message || "Nao foi possivel salvar os dados do grupo na Google Sheets.", "danger");
   }
 }
 
