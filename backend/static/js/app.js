@@ -1781,7 +1781,11 @@ function renderFinancialStudyProjection() {
       const rawTerm = Number(entry.item.prazo_restante);
       const initialInstallment = Number(entry.installment || 0) / quotas;
       const balance = Number(entry.balance || 0) / quotas;
-      const totalBidPerQuota = totalBid / quotas;
+      // `totalBid` is the ideal bid for the selected composition. The balance
+      // and initial installment are normalized per contract, but the bid must
+      // remain at the composition total; dividing it by quotas underestimates
+      // the reduction when a group has two or more contracts.
+      const totalBidPerQuota = totalBid;
       const reducedInstallment = calculatePostContemplationInstallmentRaw(
         balance,
         initialInstallment,
