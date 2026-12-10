@@ -568,7 +568,12 @@ def analyze_client_consortium_viability(
                     continue
                 if with_embedded and (embedded is None or embedded <= 0 or embedded >= 1):
                     continue
-                embedded_amount = maximum * (embedded or Decimal("0")) if with_embedded else Decimal("0")
+                scenario_embedded_percent = embedded or Decimal("0")
+                if with_embedded and selected_profile_row:
+                    selected_threshold = ranges.get(selected_profile_row)
+                    if selected_threshold is not None:
+                        scenario_embedded_percent = min(scenario_embedded_percent, Decimal(str(selected_threshold)))
+                embedded_amount = maximum * scenario_embedded_percent if with_embedded else Decimal("0")
                 liquid_credit = maximum - embedded_amount
                 minimum_quotas = math.ceil(desired / liquid_credit) if liquid_credit > 0 else None
                 fee_amount = maximum * fee
@@ -598,7 +603,7 @@ def analyze_client_consortium_viability(
                         "falta_para_ideal": money(max(Decimal("0"), ideal_client - (own + fgts))) if ideal_client is not None else None,
                     })
                 aggregate_contracted = desired / (Decimal("1") - (embedded or Decimal("0"))) if with_embedded else desired
-                aggregate_embedded = aggregate_contracted * (embedded or Decimal("0")) if with_embedded else Decimal("0")
+                aggregate_embedded = aggregate_contracted * scenario_embedded_percent if with_embedded else Decimal("0")
                 aggregate_liquid = aggregate_contracted - aggregate_embedded
                 aggregate_fee = aggregate_contracted * fee
                 aggregate_fund = aggregate_contracted * fund
