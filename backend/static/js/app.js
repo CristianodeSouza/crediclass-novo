@@ -4316,7 +4316,9 @@ function renderMotor360GroupCardUncached(item) {
       const bidGap = { gap: Math.max(0, totalIdeal - available) };
       const bidStatusLabel = totalIdeal <= 0 ? "" : meetsBid ? "Atinge o perfil" : `Faltam ${formatMoney(bidGap.gap)}`;
       const focused = profile.id === focusProfileId;
-      return `<div class="motor360-profile-card-value ${meetsBid ? "is-hit" : "is-gap"} ${focused ? "is-focused" : ""}" ${focused ? 'aria-current="true"' : ""}><div class="motor360-profile-card-heading"><small>${escapeHtml(profileDisplayLabels[profile.id] || profile.label)}</small><span class="motor360-profile-card-top-value"><b>${formatPercent(value.percentual_referencia)}</b></span></div>${focused ? '<span class="motor360-profile-focus-tag">Em foco</span>' : ""}${bidStatusLabel ? `<span>${bidStatusLabel}</span>` : ""}<em>${idealLabel}: ${formatMoney(totalIdeal)}</em>${embeddedNote}</div>`;
+      const referenceCredit = Number(metricEntry?.grossCreditPerQuota ?? scenario.credito_contratado ?? 0);
+      const referenceValue = referenceCredit > 0 ? referenceCredit * rate(value.percentual_referencia) : null;
+      return `<div class="motor360-profile-card-value ${meetsBid ? "is-hit" : "is-gap"} ${focused ? "is-focused" : ""}" ${focused ? 'aria-current="true"' : ""}><div class="motor360-profile-card-heading"><small>${escapeHtml(profileDisplayLabels[profile.id] || profile.label)}</small><span class="motor360-profile-card-top-value"><b>${formatPercent(value.percentual_referencia)}</b>${referenceValue !== null ? `<small> · ${formatMoney(referenceValue)}</small>` : ""}</span></div>${focused ? '<span class="motor360-profile-focus-tag">Em foco</span>' : ""}${bidStatusLabel ? `<span>${bidStatusLabel}</span>` : ""}<em>${idealLabel}: ${formatMoney(totalIdeal)}</em>${embeddedNote}</div>`;
     }).join("");
     const scenarioLabel = scenario.id === "with_embedded" ? "Com lance embutido" : "Sem lance embutido";
     const compositionTotals = item.composition_candidate ? scenario.composition_totals : null;
@@ -6183,9 +6185,22 @@ function motor360ScenarioForSelectedCredit(item, scenario) {
   const itemKey = motor360GroupKey(item);
   const sourceItem = investorState.selectedGroupData.get(itemKey) || item;
   const client = motor360ClientProfile();
-  const embeddedPercent = scenario.id === "with_embedded"
+  const configuredEmbeddedPercent = scenario.id === "with_embedded"
     ? rate(sourceItem.percentual_lance_embutido ?? sourceItem.lance_embutido ?? sourceItem.source_values?.percentual_lance_embutido)
     : 0;
+  const selectedProfileId = {
+    urgent: "super_aggressive",
+    fast: "aggressive",
+    moderate: "moderate",
+    conservative: "conservative",
+    long_term: "investor",
+  }[String(client.contemplacao_perfil || "").trim().toLowerCase()];
+  const selectedProfileTarget = scenario.id === "with_embedded" && selectedProfileId
+    ? (scenario.perfis_contemplacao || []).find((profile) => profile.id === selectedProfileId)?.percentual_referencia
+    : null;
+  const embeddedPercent = scenario.id === "with_embedded" && selectedProfileTarget != null
+    ? Math.min(configuredEmbeddedPercent, rate(selectedProfileTarget))
+    : configuredEmbeddedPercent;
   const embedded = money(credit * embeddedPercent) || 0;
   const administration = rate(sourceItem.taxa_adm ?? sourceItem.taxa_total);
   const reserve = rate(sourceItem.fundo_reserva);

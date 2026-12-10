@@ -374,12 +374,32 @@ def analyze_client_consortium_viability(
             scenario = calculate_scenario(scenario_input, with_embedded=with_embedded).to_dict()
             scenario["credito_minimo"] = money(minimum)
             scenario["credito_maximo"] = money(maximum)
+            # When the client selected a contemplation profile, do not use
+            # more embedded credit than that profile requires. The contracted
+            # credit remains the selected/base credit; only the embedded bid
+            # is reduced when the profile target is below column Y.
+            contracted_credit = parse_decimal(scenario.get("credito_contratado"))
+            embedded_amount = parse_decimal(scenario.get("valor_lance_embutido")) or Decimal("0")
+            selected_threshold = ranges.get(selected_profile_row) if with_embedded and selected_profile_row else None
+            if contracted_credit is not None and selected_threshold is not None:
+                required_embedded = contracted_credit * Decimal(str(selected_threshold))
+                if required_embedded < embedded_amount:
+                    embedded_amount = required_embedded
+                    scenario["valor_lance_embutido"] = money(embedded_amount)
+                    scenario["lance_embutido"] = money(embedded_amount)
+                    scenario["credito_liquido_projetado"] = money(contracted_credit - embedded_amount)
+                    scenario["liquidez_preservada"] = (
+                        scenario["credito_liquido_projetado"] >= money(desired)
+                    )
             scenario["parcela_inicial"] = _parcela_inicial_por_cenario(scenario)
             scenario["parcela_inicial_formula"] = "saldo devedor / prazo remanescente (coluna G)"
             client_bid = own + fgts
-            contracted_credit = parse_decimal(scenario.get("credito_contratado"))
-            embedded_amount = parse_decimal(scenario.get("valor_lance_embutido")) or Decimal("0")
             total_bid = client_bid + embedded_amount
+            saldo_devedor = parse_decimal(scenario.get("saldo_devedor"))
+            if saldo_devedor is not None and contracted_credit is not None:
+                scenario["lance_total"] = money(total_bid)
+                scenario["percentual_lance"] = decimal_value(total_bid / contracted_credit) if contracted_credit > 0 else None
+                scenario["saldo_apos_lance"] = money(max(Decimal("0"), saldo_devedor - total_bid))
             client_bid_percent = (
                 client_bid / contracted_credit
                 if contracted_credit is not None and contracted_credit > 0
