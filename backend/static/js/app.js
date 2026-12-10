@@ -4317,7 +4317,11 @@ function renderMotor360GroupCardUncached(item) {
       const bidStatusLabel = totalIdeal <= 0 ? "" : meetsBid ? "Atinge o perfil" : `Faltam ${formatMoney(bidGap.gap)}`;
       const focused = profile.id === focusProfileId;
       const referenceCredit = Number(metricEntry?.grossCreditPerQuota ?? scenario.credito_contratado ?? 0);
-      const referenceValue = referenceCredit > 0 ? referenceCredit * rate(value.percentual_referencia) : null;
+      const referencePercent = Number(value.percentual_referencia);
+      const normalizedReferencePercent = referencePercent > 1 ? referencePercent / 100 : referencePercent;
+      const referenceValue = referenceCredit > 0 && Number.isFinite(normalizedReferencePercent)
+        ? referenceCredit * normalizedReferencePercent
+        : null;
       return `<div class="motor360-profile-card-value ${meetsBid ? "is-hit" : "is-gap"} ${focused ? "is-focused" : ""}" ${focused ? 'aria-current="true"' : ""}><div class="motor360-profile-card-heading"><small>${escapeHtml(profileDisplayLabels[profile.id] || profile.label)}</small><span class="motor360-profile-card-top-value"><b>${formatPercent(value.percentual_referencia)}</b>${referenceValue !== null ? `<small> · ${formatMoney(referenceValue)}</small>` : ""}</span></div>${focused ? '<span class="motor360-profile-focus-tag">Em foco</span>' : ""}${bidStatusLabel ? `<span>${bidStatusLabel}</span>` : ""}<em>${idealLabel}: ${formatMoney(totalIdeal)}</em>${embeddedNote}</div>`;
     }).join("");
     const scenarioLabel = scenario.id === "with_embedded" ? "Com lance embutido" : "Sem lance embutido";
