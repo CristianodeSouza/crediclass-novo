@@ -4200,9 +4200,9 @@ const motor360ObjectGroupKeyCache = new WeakMap();
 const motor360ItemsByGroupCache = new WeakMap();
 function renderMotor360GroupCardUncached(item) {
   const sourceScenarios = Array.isArray(item.cenarios) ? item.cenarios : [];
-  const scenarios = investorState.selectedGroupIds.has(motor360GroupKey(item))
-    ? sourceScenarios.map((scenario) => motor360ScenarioForSelectedCredit(item, scenario))
-    : sourceScenarios;
+  // Apply the same scenario rule to unselected cards; otherwise the card
+  // would render the raw API value while selected cards render a corrected one.
+  const scenarios = sourceScenarios.map((scenario) => motor360ScenarioForSelectedCredit(item, scenario));
   const byId = Object.fromEntries(scenarios.map((scenario) => [scenario.id, scenario]));
   const profiles = item.composition_candidate
     ? (byId.without_embedded?.composition_totals?.perfis_contemplacao || byId.with_embedded?.composition_totals?.perfis_contemplacao || byId.without_embedded?.perfis_contemplacao || byId.with_embedded?.perfis_contemplacao || [])
@@ -4481,7 +4481,7 @@ function renderMotor360GroupCard(item) {
   const manualBidKey = selected
     ? JSON.stringify(normalizeManualBidValues(investorState.manualBids.get(groupKey)?.without_embedded)) + JSON.stringify(normalizeManualBidValues(investorState.manualBids.get(groupKey)?.with_embedded))
     : "";
-  const key = `${groupKey}|${item.tipo_bem || ""}|${investorState.selectedGroupProfile || "all"}|${investorState.selectedGroupScenario || "per_group"}|${investorState.selectedGroupSort || "credit_by_admin"}|${selected}|${selectedScenarios}|${reviewKey}|${compositionKey}|${manualBidKey}|${desiredCredit}`;
+  const key = `${groupKey}|${item.tipo_bem || ""}|${motor360ClientProfileId()}|${investorState.selectedGroupProfile || "all"}|${investorState.selectedGroupScenario || "per_group"}|${investorState.selectedGroupSort || "credit_by_admin"}|${selected}|${selectedScenarios}|${reviewKey}|${compositionKey}|${manualBidKey}|${desiredCredit}`;
   if (!motor360GroupCardCache.has(key)) {
     if (motor360GroupCardCache.size >= 1500) {
       const oldestKey = motor360GroupCardCache.keys().next().value;
@@ -4900,7 +4900,7 @@ function formatAverageForOverview(item, strategy) {
 
 function selectedCompositionScenarioMetrics(items, scenarioId, desiredCreditOverride = null) {
   const clientProfile = motor360ClientProfile();
-  const profileSignature = [clientProfile.credito_liquido_desejado, clientProfile.lance_recursos_proprios, clientProfile.lance_cliente_total, clientProfile.fgts_total, clientProfile.renda_total, clientProfile.parcela_maxima, clientProfile.parcela_desejada, clientProfile.contemplacao_perfil].join("~");
+  const profileSignature = [clientProfile.credito_liquido_desejado, clientProfile.lance_recursos_proprios, clientProfile.lance_cliente_total, clientProfile.fgts_total, clientProfile.renda_total, clientProfile.parcela_maxima, clientProfile.parcela_desejada, motor360ClientProfileId()].join("~");
   const selectedSignature = [...investorState.selectedGroupIds].sort().map((groupId) => `${groupId}:${quotaCountFor(groupId, "without_embedded")},${quotaCountFor(groupId, "with_embedded")}:${motor360QuotaReview.has(groupId) ? 1 : 0}`).join(";");
   const itemsSignature = items.map((item) => `${motor360GroupKey(item)}:${quotaCountFor(item, scenarioId)}:${manualBidValuesFor(item, scenarioId).join(",")}`).join(";");
   const cacheKey = `${investorState.analysisKey || "no-analysis"}|${scenarioId}|${desiredCreditOverride ?? ""}|${profileSignature}|${selectedSignature}|${itemsSignature}`;
@@ -6158,8 +6158,9 @@ function setManualBid(groupId, scenarioId, value, quotaIndex = null) {
 }
 
 function motor360ScenarioForSelectedCredit(item, scenario) {
-  const credit = selectedCreditFor(item, scenario?.id);
-  if (credit === null) {
+  const selectedCredit = selectedCreditFor(item, scenario?.id);
+  const groupIsSelected = investorState.selectedGroupIds.has(motor360GroupKey(item));
+  if (selectedCredit === null && groupIsSelected) {
     if (!investorState.selectedGroupIds.has(motor360GroupKey(item))) return scenario;
     return {
       ...scenario,
@@ -6180,6 +6181,7 @@ function motor360ScenarioForSelectedCredit(item, scenario) {
       selected_credit: null,
     };
   }
+  const credit = selectedCredit === null ? Number(scenario.credito_contratado || 0) : selectedCredit;
   const money = (value) => Number.isFinite(Number(value)) ? Math.round((Number(value) + Number.EPSILON) * 100) / 100 : null;
   const rate = (value) => {
     const parsed = Number(value);
@@ -6192,13 +6194,7 @@ function motor360ScenarioForSelectedCredit(item, scenario) {
   const configuredEmbeddedPercent = scenario.id === "with_embedded"
     ? rate(sourceItem.percentual_lance_embutido ?? sourceItem.lance_embutido ?? sourceItem.source_values?.percentual_lance_embutido)
     : 0;
-  const selectedProfileId = {
-    urgent: "super_aggressive",
-    fast: "aggressive",
-    moderate: "moderate",
-    conservative: "conservative",
-    long_term: "investor",
-  }[String(client.contemplacao_perfil || "").trim().toLowerCase()];
+  const selectedProfileId = motor360ClientProfileId();
   const selectedProfileTarget = scenario.id === "with_embedded" && selectedProfileId
     ? (scenario.perfis_contemplacao || []).find((profile) => profile.id === selectedProfileId)?.percentual_referencia
     : null;
