@@ -85,7 +85,7 @@ class GrupoDetalhe(GrupoResumo):
     lance_agressivo_6m: float | None = None
     lance_moderado_12m: float | None = None
     lance_conservador_24m: float | None = None
-    parcela_reduzida: str = ""
+    parcela_reduzida: float | None = None
     percentual_parcela_reduzida: float | None = None
     idade_maxima: int | None = None
     observacoes: str = ""

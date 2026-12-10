@@ -3589,7 +3589,7 @@ async function openGroupForm(mode, groupId = null) {
     groupFormModal.show();
   } catch (error) {
     if (openedWithSummary) {
-      setGroupFormHistoryState("error", "Nao foi possivel carregar o historico completo. Os dados principais podem ser editados; tente novamente para atualizar historico.");
+      setGroupFormHistoryState("error", `Nao foi possivel carregar os dados completos do grupo: ${error.message || "erro desconhecido"}`);
       return;
     }
     showToast(error.message || "Nao foi possivel carregar o grupo para edicao.", "danger");
