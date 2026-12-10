@@ -7319,6 +7319,34 @@ body[data-theme="escuro"] .btn-outline-secondary {
   line-height: 10px;
 }
 
+/* Keep the profile label separate from the percentage/value pair. */
+#screen-motor360 .motor360-profile-card-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  align-items: start;
+}
+
+#screen-motor360 .motor360-profile-card-heading small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+#screen-motor360 .motor360-profile-card-top-value {
+  justify-self: end;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 3px;
+  white-space: normal;
+}
+
+#screen-motor360 .motor360-profile-card-top-value small {
+  white-space: nowrap;
+}
+
 /* Motor 360: evita regressões de largura nas resoluções intermediárias. */
 #screen-motor360 .motor360-profile-card-heading small {
   overflow-wrap: normal;
