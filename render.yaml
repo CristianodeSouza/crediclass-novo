@@ -14,7 +14,7 @@ services:
       - key: ENVIRONMENT
         value: production
       - key: APP_VERSION
-        value: 4.0.459
+        value: 4.0.460
       - key: PLAYWRIGHT_BROWSERS_PATH
         value: "0"
       - key: DEBUG
