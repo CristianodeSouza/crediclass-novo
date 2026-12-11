@@ -62,6 +62,41 @@ PUBLIC_LINK_VALIDITY_DAYS = 30
 _study_id_lock = threading.Lock()
 
 
+def _public_group_map(snapshot: dict) -> dict[str, str]:
+    """Create stable public aliases without exposing the real group number."""
+    mapping = {}
+    for group in (snapshot or {}).get("groups") or []:
+        if not isinstance(group, dict):
+            continue
+        group_id = str(group.get("group") or group.get("group_id") or "").strip()
+        if group_id and group_id not in mapping:
+            mapping[group_id] = f"A-{len(mapping) + 1:02d}"
+    return mapping
+
+
+def _public_document_html(document_html: str, snapshot: dict) -> str:
+    """Return a client-safe copy of the immutable study document.
+
+    The operator archive is never modified. Audit attributes are internal and
+    are removed from the public copy; visible group references are replaced by
+    deterministic aliases such as ``Grupo A-01``.
+    """
+    html_text = str(document_html or "")
+    mapping = _public_group_map(snapshot)
+    if not mapping:
+        return html_text
+    html_text = re.sub(r"\sdata-audit-(?:id|key|value)=(['\"]).*?\1", "", html_text, flags=re.IGNORECASE | re.DOTALL)
+    for group_id, public_id in sorted(mapping.items(), key=lambda item: len(item[0]), reverse=True):
+        escaped_id = re.escape(group_id)
+        html_text = re.sub(
+            rf"(\bGrupo\s+){escaped_id}\b",
+            rf"\1{public_id}",
+            html_text,
+            flags=re.IGNORECASE,
+        )
+    return html_text
+
+
 def _quoted_sheet() -> str:
     return "'" + SHEET_NAME.replace("'", "''") + "'"
 
@@ -839,6 +874,7 @@ def get_public_study(token: str) -> dict | None:
     archive = _decompress_archive(str(row[_index(indexes, "archive")]))
     if not archive or not archive.get("document_html"):
         return None
+    snapshot = archive.get("snapshot") or {}
     agreement_status_index = _optional_index(indexes, "agreement_status")
     agreement_at_index = _optional_index(indexes, "agreement_at")
     return {
@@ -846,7 +882,7 @@ def get_public_study(token: str) -> dict | None:
         "client_name": str(row[_index(indexes, "client_name")]),
         "approved_at": str(row[_index(indexes, "created_at")]),
         "app_version": archive.get("app_version", ""),
-        "document_html": archive["document_html"],
+        "document_html": _public_document_html(archive["document_html"], snapshot),
         "piperun_form_url": str(row[_optional_index(indexes, "piperun_form_url")]) if _optional_index(indexes, "piperun_form_url") is not None and _optional_index(indexes, "piperun_form_url") < len(row) else "",
         "study_dates": {
             "next_assembly": _study_data_label_values(archive.get("document_html", ""), "Próxima assembleia"),

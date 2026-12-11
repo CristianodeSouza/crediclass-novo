@@ -657,7 +657,7 @@ def download_public_financial_study_pdf(token: str, request: Request, job: str |
     study = financial_studies.get_public_study(token)
     if study is None:
         return JSONResponse(status_code=404, content={"success": False, "error": "Estudo não encontrado ou link expirado."})
-    return download_financial_study_pdf_route(study["id"], request, job=job)
+    return render_financial_study_pdf(study, request)
 
 
 @app.post("/api/financial-studies/{study_id}/share")
