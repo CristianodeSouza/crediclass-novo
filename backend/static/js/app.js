@@ -886,7 +886,9 @@ function finalizeFinancialStudyAudit(target, items = []) {
   const adminTotal = weighted("taxa_adm");
   const reserveTotal = weighted("fundo_reserva");
   const adminValue = entries.reduce((total, entry) => total + Number(entry.contractedCredit || 0) * Number(entry.item?.taxa_adm || 0), 0);
-  const make = (key, value, unit, status, inputs, formula, display = auditDisplay(value, unit)) => ({
+  const make = (key, value, unit, status, inputs, formula, display = auditDisplay(value, unit)) => {
+    if (!Number.isFinite(Number(value))) throw new Error(`Dados insuficientes para auditar ${key}.`);
+    return ({
     id: key,
     key,
     value: Number(value),
@@ -898,7 +900,8 @@ function finalizeFinancialStudyAudit(target, items = []) {
     scope: "consolidado",
     status,
     registry_version: "1.2",
-  });
+    });
+  };
   const values = {
     "quadro_resumo.carta_credito": make("quadro_resumo.carta_credito", totalContracted, "R$", "CALCULADO", { contratos: totalContracted }, "soma dos créditos contratados"),
     "quadro_resumo.credito_liquido": make("quadro_resumo.credito_liquido", totalCredit, "R$", "CALCULADO", { creditos: totalCredit }, "soma dos créditos líquidos"),
@@ -906,17 +909,27 @@ function finalizeFinancialStudyAudit(target, items = []) {
     "quadro_resumo.lance_manual": make("quadro_resumo.lance_manual", totalOwn, "R$", "INFORMADO PELO OPERADOR", { manual: totalOwn }, "soma dos recursos próprios informados"),
     "quadro_resumo.lance_total": make("quadro_resumo.lance_total", totalBid, "R$", "CALCULADO", { manual: totalOwn, embutido: totalEmbedded }, "lance manual + lance embutido"),
     "quadro_resumo.parcela_inicial": make("quadro_resumo.parcela_inicial", totalInstallment, "R$", "CALCULADO", { parcelas: totalInstallment }, "soma das parcelas iniciais"),
-    "quadro_resumo.prazo_min": make("quadro_resumo.prazo_min", terms.length ? Math.min(...terms) - 1 : 0, "meses", "CALCULADO", { prazos: terms }, "menor prazo remanescente − 1"),
-    "quadro_resumo.prazo_max": make("quadro_resumo.prazo_max", terms.length ? Math.max(...terms) - 1 : 0, "meses", "CALCULADO", { prazos: terms }, "maior prazo remanescente − 1"),
-    "quadro_resumo.taxa_adm_ano": make("quadro_resumo.taxa_adm_ano", annualRates.length ? annualRates.reduce((a, b) => a + b, 0) / annualRates.length : 0, "% a.a.", "ESTIMADO", { taxas: annualRates }, "média das taxas anuais"),
+    "quadro_resumo.prazo_min": make("quadro_resumo.prazo_min", terms.length ? Math.min(...terms) : null, "meses", "CALCULADO", { prazos: terms }, "menor prazo remanescente"),
+    "quadro_resumo.prazo_max": make("quadro_resumo.prazo_max", terms.length ? Math.max(...terms) : null, "meses", "CALCULADO", { prazos: terms }, "maior prazo remanescente"),
+    "quadro_resumo.taxa_adm_ano": make("quadro_resumo.taxa_adm_ano", annualRates.length ? annualRates.reduce((a, b) => a + b, 0) / annualRates.length : null, "% a.a.", "ESTIMADO", { taxas: annualRates }, "média das taxas anuais"),
     "quadro_resumo.taxa_adm_total": make("quadro_resumo.taxa_adm_total", adminTotal ?? 0, "%", "EXTRAÍDO DO MOTOR", { taxas: entries.map((entry) => entry.item?.taxa_adm).filter((value) => value != null) }, "taxa administrativa total"),
     "quadro_resumo.taxa_adm_valor": make("quadro_resumo.taxa_adm_valor", adminValue, "R$", "CALCULADO", { encargos: adminValue }, "soma crédito contratado × taxa administrativa"),
-    "quadro_resumo.fundo_reserva_ano": make("quadro_resumo.fundo_reserva_ano", reserveAnnualRates.length ? reserveAnnualRates.reduce((a, b) => a + b, 0) / reserveAnnualRates.length : 0, "% a.a.", "ESTIMADO", { taxas: reserveAnnualRates }, "média do fundo de reserva anual"),
+    "quadro_resumo.fundo_reserva_ano": make("quadro_resumo.fundo_reserva_ano", reserveAnnualRates.length ? reserveAnnualRates.reduce((a, b) => a + b, 0) / reserveAnnualRates.length : null, "% a.a.", "ESTIMADO", { taxas: reserveAnnualRates }, "média do fundo de reserva anual"),
     "quadro_resumo.fundo_reserva_total": make("quadro_resumo.fundo_reserva_total", weighted("fundo_reserva") ?? 0, "%", "EXTRAÍDO DO MOTOR", { fundos: entries.map((entry) => entry.item?.fundo_reserva).filter((value) => value != null) }, "fundo de reserva total"),
     "quadro_resumo.prazo_sorteio_geral": make("quadro_resumo.prazo_sorteio_geral", postTerms.length ? postTerms.reduce((a, b) => a + b, 0) / postTerms.length : 0, "meses", "CALCULADO", { prazos: postTerms }, "prazo remanescente − 1"),
   };
   target.querySelectorAll("[data-audit-id]").forEach((node) => node.removeAttribute("data-audit-id"));
-  const markers = Object.values(values).map((entry) => `<span hidden data-audit-id="${escapeHtml(entry.id)}">${escapeHtml(entry.display)}</span>`).join("");
+  const markers = Object.values(values).map((entry) => {
+    const visibleNodes = [...target.querySelectorAll(`[data-audit-key="${CSS.escape(entry.key)}"]`)];
+    if (visibleNodes.length) {
+      visibleNodes.forEach((node) => {
+        node.setAttribute("data-audit-id", entry.id);
+        node.setAttribute("data-audit-value", String(entry.value));
+      });
+      return "";
+    }
+    return `<span hidden data-audit-id="${escapeHtml(entry.id)}">${escapeHtml(entry.display)}</span>`;
+  }).join("");
   target.insertAdjacentHTML("beforeend", markers);
   financialStudyAuditRuntime = values;
   return values;
@@ -2250,7 +2263,7 @@ function renderFinancialStudySummary() {
   const excluded = selectedItems.filter((item) => !pendingReviewItems.includes(item) && !groupHasPositiveScenarioQuota(motor360GroupKey(item)));
   target.innerHTML = `${renderQuotaReviewBannerForStudy(selectedItems)}<div data-financial-study-exclusions>${excluded.length ? `<div class="motor360-quota-review-alert" role="status"><strong>Grupos fora do estudo</strong><span>${excluded.map((item) => `Grupo ${escapeHtml(item.grupo || item.grupo_id || "-")} selecionado sem cotas; fora dos cálculos.`).join("<br>")}</span></div>` : ""}</div><p class="financial-study-part4-administrator">Administradora(s): <strong class="financial-study-motor-value">${adminsText}</strong></p>${consolidatedSummary}<details class="financial-study-part4-profile-scenarios"><summary class="financial-study-part4-profile-scenarios-title">Detalhamento dos contratos independentes selecionados</summary><div class="financial-study-part4-profile-scenarios-content">${scenarioTables}</div></details><p class="financial-study-part4-source-note">Cada cota selecionada representa um contrato independente. Cotas sem e com lance embutido podem ser selecionadas simultaneamente e entram na consolidação. Cada detalhamento mantém o cenário de origem, e o crédito, parcela e prazo vêm do contrato correspondente. ${historySummary()} ${incompleteGroupCount > 0 ? `Há grupos sem dados naquele cenário; cada resumo inclui somente contratos ativos do próprio cenário.` : ""}</p>`;
   target.querySelectorAll(".financial-study-part4-standard-charge-grid > div").forEach((block) => { const label = block.querySelector("strong")?.textContent?.replace(/\s+/g, " ").trim() || ""; const key = label.startsWith("Lance Embutido") ? "quadro_resumo.lance_embutido" : label.startsWith("Lance Manual") ? "quadro_resumo.lance_manual" : null; if (key) block.querySelector("b")?.setAttribute("data-audit-key", key); });
-  target.querySelectorAll(".financial-study-part4-standard-lottery td").forEach((cell) => { const label = cell.dataset.label || ""; if (label === "Disponível") cell.dataset.auditKey = "quadro_resumo.carta_credito"; });
+  target.querySelectorAll(".financial-study-part4-standard-lottery td").forEach((cell) => { cell.removeAttribute("data-audit-key"); });
   finalizeFinancialStudyAudit(target, items);
   target.querySelector(".financial-study-part4-consolidated-note")?.remove();
   const detailTitle = target.querySelector(".financial-study-part4-profile-scenarios-title");
